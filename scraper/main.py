@@ -100,10 +100,11 @@ def main() -> None:
     # 2. Saga Falabella (Playwright)
     all_deals.extend(fetch_falabella(min_discount=MIN_DISCOUNT))
 
-    # 3. Oechsle, Coolbox & PlazaVea (VTEX APIs)
+    # 3. Oechsle, Coolbox, PlazaVea & Carsa (VTEX APIs)
     all_deals.extend(fetch_vtex_store("Oechsle", "https://www.oechsle.pe", pages=3, min_discount=MIN_DISCOUNT))
     all_deals.extend(fetch_vtex_store("Coolbox", "https://www.coolbox.pe", pages=3, min_discount=MIN_DISCOUNT))
     all_deals.extend(fetch_vtex_store("PlazaVea", "https://www.plazavea.com.pe", pages=3, min_discount=MIN_DISCOUNT))
+    all_deals.extend(fetch_vtex_store("Carsa", "https://www.carsa.pe", pages=2, min_discount=MIN_DISCOUNT))
 
     # 4. Ripley (gracefully skips if Cloudflare Turnstile is active)
     all_deals.extend(fetch_ripley(min_discount=MIN_DISCOUNT))

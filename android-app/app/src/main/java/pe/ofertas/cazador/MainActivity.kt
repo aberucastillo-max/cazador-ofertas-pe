@@ -11,9 +11,12 @@ import androidx.compose.runtime.*
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import pe.ofertas.cazador.data.DealsRepository
+import pe.ofertas.cazador.data.LiveSearchService
+import pe.ofertas.cazador.model.Deal
 import pe.ofertas.cazador.model.DealsFeed
 import pe.ofertas.cazador.ui.DealsScreen
 import pe.ofertas.cazador.ui.theme.CazadorTheme
@@ -25,6 +28,8 @@ class MainActivity : ComponentActivity() {
     private val requestNotifPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { /* no-op */ }
+
+    private var liveSearchJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,7 +43,7 @@ class MainActivity : ComponentActivity() {
         }
 
         val repo = DealsRepository(applicationContext)
-        // Programa trabajo en 2do plano según el intervalo configurado (por defecto 60 min = cada hora)
+        val liveSearch = LiveSearchService(applicationContext)
         DealsSyncWorker.schedule(this, repo.syncIntervalMinutes)
 
         setContent {
@@ -50,6 +55,12 @@ class MainActivity : ComponentActivity() {
                 var minDiscount by remember { mutableStateOf(repo.minDiscount) }
                 var syncMinutes by remember { mutableStateOf(repo.syncIntervalMinutes) }
                 var gridColumns by remember { mutableStateOf(repo.gridColumns) }
+
+                // Estados de búsqueda independiente multi-tienda en vivo
+                var liveResults by remember { mutableStateOf<List<Deal>>(emptyList()) }
+                var isLiveSearchingFast by remember { mutableStateOf(false) }
+                var isLiveSearchingFalabella by remember { mutableStateOf(false) }
+                var lastLiveQuery by remember { mutableStateOf("") }
 
                 fun refresh() {
                     isLoading = true
@@ -66,6 +77,35 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                fun runLiveMultiStoreSearch(query: String) {
+                    val trimmed = query.trim()
+                    if (trimmed.isEmpty()) return
+                    liveSearchJob?.cancel()
+                    lastLiveQuery = trimmed
+                    liveResults = emptyList()
+                    isLiveSearchingFast = true
+                    isLiveSearchingFalabella = true
+
+                    liveSearchJob = lifecycleScope.launch {
+                        // 1. Lanza Saga Falabella (WebView) en paralelo
+                        val falabellaDeferred = launch {
+                            val faDeals = liveSearch.searchFalabellaLive(trimmed)
+                            if (faDeals.isNotEmpty()) {
+                                val merged = (liveResults + faDeals).distinctBy { it.id }
+                                liveResults = merged
+                            }
+                            isLiveSearchingFalabella = false
+                        }
+
+                        // 2. Consulta inmediata en paralelo a Promart, Oechsle, PlazaVea, Coolbox y Carsa (~1s)
+                        val fastDeals = liveSearch.searchFastStores(trimmed)
+                        liveResults = (liveResults + fastDeals).distinctBy { it.id }
+                        isLiveSearchingFast = false
+
+                        falabellaDeferred.join()
+                    }
+                }
+
                 LaunchedEffect(Unit) {
                     refresh()
                 }
@@ -78,6 +118,11 @@ class MainActivity : ComponentActivity() {
                     currentMinDiscount = minDiscount,
                     currentSyncMinutes = syncMinutes,
                     currentGridColumns = gridColumns,
+                    liveResults = liveResults,
+                    isLiveSearchingFast = isLiveSearchingFast,
+                    isLiveSearchingFalabella = isLiveSearchingFalabella,
+                    lastLiveQuery = lastLiveQuery,
+                    onRunLiveSearch = { q -> runLiveMultiStoreSearch(q) },
                     onChangeGridColumns = { newCols ->
                         repo.gridColumns = newCols
                         gridColumns = newCols
@@ -91,7 +136,6 @@ class MainActivity : ComponentActivity() {
                         minDiscount = newMin
                         syncMinutes = newSyncMin
                         DealsSyncWorker.schedule(this@MainActivity, newSyncMin)
-                        // Re-filtra caché de inmediato mientras refresca de red
                         repo.getCachedFeed()?.let {
                             feed = it
                             DealsWidgetProvider.updateAll(applicationContext)
