@@ -170,7 +170,39 @@ def main() -> None:
         reverse=True,
     )[:MAX_DEALS]
 
+    history_existed = history_path.exists()
     history_path.write_text(json.dumps(history, indent=2), encoding="utf-8")
+
+    # Registrar telemetría de patrones horarios y días de semana cuando ya existe línea base
+    patterns_path = DOCS_DIR / "price_patterns.json"
+    days_es = ["Lun", "Mar", "Mie", "Jue", "Vie", "Sab", "Dom"]
+    patterns: Dict[str, Any] = {
+        "by_weekday": {d: 0 for d in days_es},
+        "by_hour_pet": {f"{h:02d}": 0 for h in range(24)},
+        "by_store": {},
+        "last_updated": updated_at,
+    }
+    if patterns_path.exists():
+        try:
+            patterns.update(json.loads(patterns_path.read_text(encoding="utf-8")))
+        except Exception:
+            pass
+
+    if history_existed:
+        wk = days_es[now_pe.weekday()]
+        hr = f"{now_pe.hour:02d}"
+        new_events = [d for d in clean_deals if d.get("is_new")]
+        if new_events:
+            patterns["by_weekday"][wk] = patterns["by_weekday"].get(wk, 0) + len(new_events)
+            patterns["by_hour_pet"][hr] = patterns["by_hour_pet"].get(hr, 0) + len(new_events)
+            for ev in new_events:
+                st = ev["store"]
+                st_entry = patterns["by_store"].setdefault(st, {"by_weekday": {}, "by_hour_pet": {}})
+                st_entry["by_weekday"][wk] = st_entry["by_weekday"].get(wk, 0) + 1
+                st_entry["by_hour_pet"][hr] = st_entry["by_hour_pet"].get(hr, 0) + 1
+        patterns["last_updated"] = updated_at
+
+    patterns_path.write_text(json.dumps(patterns, indent=2, ensure_ascii=False), encoding="utf-8")
 
     payload = {
         "updated_at": updated_at,
