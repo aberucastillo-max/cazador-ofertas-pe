@@ -4,7 +4,7 @@ Sistema automático para cazar oportunidades comerciales de alto descuento en ti
 
 ## 📦 Descarga Directa del APK Android
 
-Descarga el APK listo para instalar desde la sección [**Releases**](https://github.com/aberucastillo-max/cazador-ofertas-pe/releases) (`cazador-ofertas-pe.apk`).
+Descarga el APK listo para instalar directamente aquí: [**📲 Descargar cazador-ofertas-pe.apk**](https://github.com/aberucastillo-max/cazador-ofertas-pe/raw/main/docs/cazador-ofertas-pe.apk) o desde el panel web en vivo [**aberucastillo-max.github.io/cazador-ofertas-pe**](https://aberucastillo-max.github.io/cazador-ofertas-pe/).
 - **Preconfigurado**: Apunta automáticamente a `https://raw.githubusercontent.com/aberucastillo-max/cazador-ofertas-pe/main/docs/deals.json`.
 - **Widget en pantalla de inicio**: Muestra el Top 3 de descuentos con botón `🔄` de actualización inmediata y apertura en 1 toque.
 - **Trabajo en segundo plano (`WorkManager`)**: Revisa nuevas ofertas cada hora y dispara notificaciones `BigPictureStyle` con la foto del producto y botón **"Ver oferta"**.

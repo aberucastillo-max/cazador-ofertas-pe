@@ -191,6 +191,7 @@ def generate_html_report(
       <h1>🔥 Cazador Comercial de Ofertas Perú (&ge;{min_discount}% OFF)</h1>
       <div class="meta">Actualizado cada hora: {html.escape(updated_at)} • {len(deals)} ofertas verificadas • 🛡️ {rejected_fake} falsos descuentos 3P bloqueados</div>
     </div>
+    <a class="cta" style="margin-top:0; background:#22c55e; padding:10px 16px;" href="./cazador-ofertas-pe.apk" download>📲 Descargar APK Android</a>
   </header>
 
   <div class="controls">
