@@ -17,6 +17,7 @@ import pe.ofertas.cazador.data.DealsRepository
 import pe.ofertas.cazador.model.DealsFeed
 import pe.ofertas.cazador.ui.DealsScreen
 import pe.ofertas.cazador.ui.theme.CazadorTheme
+import pe.ofertas.cazador.widget.DealsWidgetProvider
 import pe.ofertas.cazador.worker.DealsSyncWorker
 
 class MainActivity : ComponentActivity() {
@@ -36,10 +37,9 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // Programa el trabajo en segundo plano cada 4 horas
-        DealsSyncWorker.schedule(this)
-
         val repo = DealsRepository(applicationContext)
+        // Programa trabajo en 2do plano según el intervalo configurado (por defecto 60 min = cada hora)
+        DealsSyncWorker.schedule(this, repo.syncIntervalMinutes)
 
         setContent {
             CazadorTheme {
@@ -48,6 +48,8 @@ class MainActivity : ComponentActivity() {
                 var errorMsg by remember { mutableStateOf<String?>(null) }
                 var feedUrl by remember { mutableStateOf(repo.feedUrl) }
                 var minDiscount by remember { mutableStateOf(repo.minDiscount) }
+                var syncMinutes by remember { mutableStateOf(repo.syncIntervalMinutes) }
+                var gridColumns by remember { mutableStateOf(repo.gridColumns) }
 
                 fun refresh() {
                     isLoading = true
@@ -56,7 +58,7 @@ class MainActivity : ComponentActivity() {
                         val res = withContext(Dispatchers.IO) { repo.fetchDeals() }
                         res.onSuccess {
                             feed = it
-                            pe.ofertas.cazador.widget.DealsWidgetProvider.updateAll(applicationContext)
+                            DealsWidgetProvider.updateAll(applicationContext)
                         }.onFailure {
                             errorMsg = it.message ?: "Error de red"
                         }
@@ -74,12 +76,26 @@ class MainActivity : ComponentActivity() {
                     errorMsg = errorMsg,
                     currentFeedUrl = feedUrl,
                     currentMinDiscount = minDiscount,
+                    currentSyncMinutes = syncMinutes,
+                    currentGridColumns = gridColumns,
+                    onChangeGridColumns = { newCols ->
+                        repo.gridColumns = newCols
+                        gridColumns = newCols
+                    },
                     onRefresh = { refresh() },
-                    onSaveSettings = { newUrl, newMin ->
+                    onSaveSettings = { newUrl, newMin, newSyncMin ->
                         repo.feedUrl = newUrl
                         repo.minDiscount = newMin
+                        repo.syncIntervalMinutes = newSyncMin
                         feedUrl = newUrl
                         minDiscount = newMin
+                        syncMinutes = newSyncMin
+                        DealsSyncWorker.schedule(this@MainActivity, newSyncMin)
+                        // Re-filtra caché de inmediato mientras refresca de red
+                        repo.getCachedFeed()?.let {
+                            feed = it
+                            DealsWidgetProvider.updateAll(applicationContext)
+                        }
                         refresh()
                     }
                 )

@@ -1,4 +1,4 @@
-"""Generate a responsive HTML report (docs/index.html) with 1P filter, photos, links, and offer details."""
+"""Generate a 2-column responsive HTML report (docs/index.html) with scrollbar, jump buttons, and configurable %."""
 
 import html
 import json
@@ -36,29 +36,50 @@ def generate_html_report(
       --blue: #38bdf8;
     }}
     * {{ box-sizing: border-box; }}
+    html {{
+      scroll-behavior: smooth;
+      scrollbar-width: auto;
+      scrollbar-color: var(--blue) #1e293b;
+    }}
+    /* Barra de desplazamiento visible y fácil de arrastrar */
+    ::-webkit-scrollbar {{
+      width: 14px;
+    }}
+    ::-webkit-scrollbar-track {{
+      background: #1e293b;
+    }}
+    ::-webkit-scrollbar-thumb {{
+      background: var(--blue);
+      border-radius: 999px;
+      border: 3px solid #1e293b;
+    }}
+    ::-webkit-scrollbar-thumb:hover {{
+      background: #7dd3fc;
+    }}
     body {{
       margin: 0;
       font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
-      padding: 20px;
+      padding: 16px;
+      padding-bottom: 80px;
     }}
     header {{
-      max-width: 1200px;
-      margin: 0 auto 20px;
+      max-width: 1440px;
+      margin: 0 auto 16px;
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
       gap: 12px;
       border-bottom: 1px solid var(--border);
-      padding-bottom: 16px;
+      padding-bottom: 14px;
     }}
-    h1 {{ margin: 0; font-size: 1.5rem; }}
-    .meta {{ color: var(--muted); font-size: 0.88rem; margin-top: 4px; }}
+    h1 {{ margin: 0; font-size: 1.35rem; }}
+    .meta {{ color: var(--muted); font-size: 0.85rem; margin-top: 4px; }}
     .controls {{
-      max-width: 1200px;
-      margin: 0 auto 20px;
+      max-width: 1440px;
+      margin: 0 auto 16px;
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
@@ -68,10 +89,10 @@ def generate_html_report(
       background: var(--card);
       color: var(--text);
       border: 1px solid var(--border);
-      padding: 8px 14px;
+      padding: 7px 12px;
       border-radius: 999px;
       cursor: pointer;
-      font-size: 0.85rem;
+      font-size: 0.82rem;
     }}
     .filter-btn.active {{
       background: var(--blue);
@@ -90,21 +111,30 @@ def generate_html_report(
       background: var(--card);
       border: 1px solid var(--border);
       color: var(--text);
-      padding: 8px 14px;
+      padding: 8px 12px;
       border-radius: 8px;
-      min-width: 220px;
+      min-width: 200px;
+      flex: 1;
+      max-width: 300px;
     }}
+    /* Aprovecha todo el ancho en tablet (3-4+ col) y mantiene 2 columnas en celular */
     .grid {{
-      max-width: 1200px;
+      max-width: 1440px;
       margin: 0 auto;
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-      gap: 16px;
+      grid-template-columns: repeat(auto-fill, minmax(225px, 1fr));
+      gap: 14px;
+    }}
+    @media (max-width: 540px) {{
+      .grid {{
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }}
     }}
     .card {{
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 14px;
+      border-radius: 12px;
       overflow: hidden;
       display: flex;
       flex-direction: column;
@@ -114,11 +144,11 @@ def generate_html_report(
     .img-wrap {{
       position: relative;
       background: #ffffff;
-      height: 210px;
+      height: 175px;
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 10px;
+      padding: 8px;
     }}
     .img-wrap img {{
       max-width: 100%;
@@ -127,50 +157,58 @@ def generate_html_report(
     }}
     .badge-disc {{
       position: absolute;
-      top: 10px;
-      left: 10px;
+      top: 8px;
+      left: 8px;
       background: var(--accent);
       color: #fff;
       font-weight: 800;
-      padding: 4px 10px;
+      padding: 3px 9px;
       border-radius: 999px;
-      font-size: 0.9rem;
+      font-size: 0.82rem;
     }}
     .badge-store {{
       position: absolute;
-      top: 10px;
-      right: 10px;
+      top: 8px;
+      right: 8px;
       background: rgba(15, 23, 42, 0.88);
       color: #fff;
-      padding: 4px 9px;
+      padding: 3px 7px;
       border-radius: 6px;
-      font-size: 0.75rem;
+      font-size: 0.72rem;
       font-weight: 600;
     }}
     .badge-1p {{
       position: absolute;
       bottom: 8px;
-      left: 10px;
+      left: 8px;
       background: rgba(22, 163, 74, 0.92);
       color: #fff;
-      padding: 2px 8px;
-      border-radius: 6px;
-      font-size: 0.72rem;
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-size: 0.7rem;
       font-weight: 700;
     }}
     .body {{
-      padding: 14px;
+      padding: 12px;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 5px;
       flex: 1;
     }}
-    .brand {{ color: var(--blue); font-size: 0.78rem; font-weight: 700; text-transform: uppercase; }}
-    .title {{ font-size: 0.95rem; font-weight: 600; line-height: 1.3; }}
-    .prices {{ display: flex; align-items: baseline; gap: 10px; margin-top: 4px; }}
-    .price-now {{ color: var(--green); font-size: 1.25rem; font-weight: 800; }}
-    .price-old {{ color: var(--muted); text-decoration: line-through; font-size: 0.9rem; }}
-    .details {{ color: var(--muted); font-size: 0.8rem; line-height: 1.35; }}
+    .brand {{ color: var(--blue); font-size: 0.74rem; font-weight: 700; text-transform: uppercase; }}
+    .title {{
+      font-size: 0.9rem;
+      font-weight: 600;
+      line-height: 1.28;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }}
+    .prices {{ display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-top: 2px; }}
+    .price-now {{ color: var(--green); font-size: 1.15rem; font-weight: 800; }}
+    .price-old {{ color: var(--muted); text-decoration: line-through; font-size: 0.82rem; }}
+    .details {{ color: var(--muted); font-size: 0.76rem; line-height: 1.3; }}
     .cta {{
       margin-top: auto;
       display: block;
@@ -179,45 +217,87 @@ def generate_html_report(
       color: #0f172a;
       text-decoration: none;
       font-weight: 700;
-      padding: 10px;
+      padding: 8px;
       border-radius: 8px;
-      font-size: 0.9rem;
+      font-size: 0.85rem;
+    }}
+    /* Botones flotantes para ir al Inicio y al Final de la lista */
+    .jump-nav {{
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 50;
+    }}
+    .jump-btn {{
+      background: rgba(30, 41, 59, 0.95);
+      color: var(--blue);
+      border: 1px solid var(--blue);
+      border-radius: 999px;
+      padding: 9px 13px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+    }}
+    .jump-btn:hover {{
+      background: var(--blue);
+      color: #0f172a;
     }}
   </style>
 </head>
 <body>
-  <header>
+  <header id="topAnchor">
     <div>
-      <h1>🔥 Cazador Comercial de Ofertas Perú (&ge;{min_discount}% OFF)</h1>
-      <div class="meta">Actualizado cada hora: {html.escape(updated_at)} • {len(deals)} ofertas verificadas • 🛡️ {rejected_fake} falsos descuentos 3P bloqueados</div>
+      <h1>🔥 Cazador Comercial de Ofertas Perú (<span id="titleDisc">&ge;{min_discount}%</span> OFF)</h1>
+      <div class="meta">Actualizado cada hora: {html.escape(updated_at)} • <span id="countLabel">{len(deals)}</span> ofertas en 2 columnas • 🛡️ {rejected_fake} falsos descuentos 3P bloqueados</div>
     </div>
     <a class="cta" style="margin-top:0; background:#22c55e; padding:10px 16px;" href="./cazador-ofertas-pe.apk" download>📲 Descargar APK Android</a>
   </header>
 
   <div class="controls">
-    <button class="filter-btn store-btn active" data-store="ALL">Todas ({len(deals)})</button>
+    <button class="filter-btn store-btn active" data-store="ALL">Todas</button>
     {store_buttons}
     <button id="only1pBtn" class="filter-btn only1p-btn">✅ Solo 1P Oficial</button>
+    <select id="minDiscSelect" class="filter-btn" style="font-weight:700;">
+      <option value="40">&ge; 40% OFF</option>
+      <option value="50">&ge; 50% OFF</option>
+      <option value="60" selected>&ge; 60% OFF (Por defecto)</option>
+      <option value="70">&ge; 70% OFF</option>
+      <option value="80">&ge; 80% OFF</option>
+    </select>
     <input id="searchInput" class="search-box" type="search" placeholder="Buscar producto o marca..." />
   </div>
 
   <div id="grid" class="grid"></div>
+  <div id="bottomAnchor"></div>
+
+  <div class="jump-nav">
+    <button class="jump-btn" onclick="window.scrollTo({{top: 0, behavior: 'smooth'}})" title="Ir al inicio de la lista">⬆️ Inicio</button>
+    <button class="jump-btn" onclick="document.getElementById('bottomAnchor').scrollIntoView({{behavior: 'smooth'}})" title="Ir al final de la lista">⬇️ Final</button>
+  </div>
 
   <script>
     const DEALS = {deals_json_embedded};
     let activeStore = "ALL";
     let only1P = false;
+    let minDisc = {min_discount};
     let query = "";
 
     function render() {{
       const grid = document.getElementById("grid");
       const filtered = DEALS.filter(d => {{
+        const matchDisc = d.discount_pct >= minDisc;
         const matchStore = activeStore === "ALL" || d.store === activeStore;
         const match1P = !only1P || d.is_verified_seller;
         const q = query.toLowerCase();
         const matchQuery = !q || d.title.toLowerCase().includes(q) || d.brand.toLowerCase().includes(q) || d.category.toLowerCase().includes(q);
-        return matchStore && match1P && matchQuery;
+        return matchDisc && matchStore && match1P && matchQuery;
       }});
+      document.getElementById("countLabel").textContent = filtered.length;
+      document.getElementById("titleDisc").innerHTML = `&ge;${{minDisc}}%`;
       grid.innerHTML = filtered.map(d => `
         <article class="card">
           <div class="img-wrap">
@@ -252,6 +332,11 @@ def generate_html_report(
     document.getElementById("only1pBtn").addEventListener("click", e => {{
       only1P = !only1P;
       e.currentTarget.classList.toggle("active", only1P);
+      render();
+    }});
+
+    document.getElementById("minDiscSelect").addEventListener("change", e => {{
+      minDisc = parseInt(e.target.value, 10) || 60;
       render();
     }});
 

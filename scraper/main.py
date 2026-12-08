@@ -12,8 +12,10 @@ from stores.ripley import fetch_ripley
 from report_html import generate_html_report
 
 PERU_TZ = timezone(timedelta(hours=-5))
-MIN_DISCOUNT = int(os.environ.get("MIN_DISCOUNT", "60"))
-MAX_DEALS = int(os.environ.get("MAX_DEALS", "250"))
+# Recolectamos desde 40% OFF para que el usuario pueda ajustar el % libremente (40%-95%) en el APK y la web
+MIN_DISCOUNT = int(os.environ.get("MIN_DISCOUNT", "40"))
+DEFAULT_DISPLAY_DISCOUNT = int(os.environ.get("DEFAULT_DISPLAY_DISCOUNT", "60"))
+MAX_DEALS = int(os.environ.get("MAX_DEALS", "400"))
 STRICT_ANTI_FAKE = os.environ.get("STRICT_ANTI_FAKE", "1") != "0"
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -148,7 +150,7 @@ def main() -> None:
 
     print(f"[Anti-Fake Filter] Rejected {rejected_fake} artificially inflated 3P marketplace listings.")
 
-    # Balance up to 55 per store so all stores are visible, then sort globally by discount_pct & 1P priority
+    # Balance up to 90 per store so all stores and 40%-98% ranges are covered
     by_store: Dict[str, List[Dict[str, Any]]] = {}
     for d in clean_deals:
         by_store.setdefault(d["store"], []).append(d)
@@ -159,7 +161,7 @@ def main() -> None:
             key=lambda d: (d["discount_pct"], 1 if d["is_verified_seller"] else 0, d["savings"]),
             reverse=True,
         )
-        balanced.extend(store_deals[:55])
+        balanced.extend(store_deals[:90])
 
     sorted_deals = sorted(
         balanced,
@@ -172,6 +174,7 @@ def main() -> None:
     payload = {
         "updated_at": updated_at,
         "min_discount": MIN_DISCOUNT,
+        "default_display_discount": DEFAULT_DISPLAY_DISCOUNT,
         "strict_anti_fake": STRICT_ANTI_FAKE,
         "rejected_fake_count": rejected_fake,
         "total": len(sorted_deals),
@@ -182,7 +185,10 @@ def main() -> None:
     deals_json_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
 
     html_path = DOCS_DIR / "index.html"
-    html_path.write_text(generate_html_report(sorted_deals, updated_at, MIN_DISCOUNT, rejected_fake), encoding="utf-8")
+    html_path.write_text(
+        generate_html_report(sorted_deals, updated_at, DEFAULT_DISPLAY_DISCOUNT, rejected_fake),
+        encoding="utf-8",
+    )
 
     print(f"\nSaved {len(sorted_deals)} verified deals (>= {MIN_DISCOUNT}%) to {deals_json_path} and {html_path}")
 

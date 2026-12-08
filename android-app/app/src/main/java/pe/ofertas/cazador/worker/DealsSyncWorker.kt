@@ -136,12 +136,13 @@ class DealsSyncWorker(
         private const val NOTIF_ID = 6001
         private const val WORK_NAME = "cazador_ofertas_periodic_sync"
 
-        fun schedule(context: Context) {
+        fun schedule(context: Context, intervalMinutes: Int = DealsRepository(context).syncIntervalMinutes) {
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
 
-            val request = PeriodicWorkRequestBuilder<DealsSyncWorker>(1, TimeUnit.HOURS)
+            val safeMinutes = intervalMinutes.coerceAtLeast(15).toLong()
+            val request = PeriodicWorkRequestBuilder<DealsSyncWorker>(safeMinutes, TimeUnit.MINUTES)
                 .setConstraints(constraints)
                 .build()
 

@@ -22,7 +22,16 @@ class DealsRepository(context: Context) {
 
     var minDiscount: Int
         get() = prefs.getInt("min_discount", 60)
-        set(value) = prefs.edit().putInt("min_discount", value).apply()
+        set(value) = prefs.edit().putInt("min_discount", value.coerceIn(40, 95)).apply()
+
+    var syncIntervalMinutes: Int
+        get() = prefs.getInt("sync_interval_minutes", 60)
+        set(value) = prefs.edit().putInt("sync_interval_minutes", value.coerceAtLeast(15)).apply()
+
+    // 0 = Automático (2 col en celular, 3-4+ col en tablet), o fijo (2, 3, 4)
+    var gridColumns: Int
+        get() = prefs.getInt("grid_columns", 0)
+        set(value) = prefs.edit().putInt("grid_columns", value).apply()
 
     fun getSeenIds(): Set<String> =
         prefs.getStringSet("seen_ids", emptySet()) ?: emptySet()

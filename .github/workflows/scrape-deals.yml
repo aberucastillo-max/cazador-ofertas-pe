@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       min_discount:
-        description: 'Descuento mínimo (%)'
+        description: 'Descuento mínimo base a recolectar (%)'
         required: false
-        default: '60'
+        default: '40'
       strict_anti_fake:
         description: 'Filtro estricto anti-falso-descuento 3P (1=Sí, 0=No)'
         required: false
@@ -37,7 +37,7 @@ jobs:
 
       - name: Run commercial deal hunter scraper
         env:
-          MIN_DISCOUNT: ${{ github.event.inputs.min_discount || '60' }}
+          MIN_DISCOUNT: ${{ github.event.inputs.min_discount || '40' }}
           STRICT_ANTI_FAKE: ${{ github.event.inputs.strict_anti_fake || '1' }}
         run: python scraper/main.py
 
