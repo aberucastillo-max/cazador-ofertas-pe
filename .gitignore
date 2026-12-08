@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.venv/
+android-app/.gradle/
+android-app/build/
+android-app/app/build/
+android-app/local.properties
+.DS_Store

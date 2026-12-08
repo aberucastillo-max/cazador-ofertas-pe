@@ -1,0 +1,147 @@
+"""Saga Falabella Peru scraper using Playwright headless Chromium."""
+
+import os
+import re
+from typing import List, Dict, Any
+from urllib.parse import quote_plus
+from playwright.sync_api import sync_playwright
+
+SEARCH_TERMS = [
+    "liquidacion",
+    "remate",
+    "oferta",
+    "televisor",
+    "laptop",
+    "celular",
+    "zapatillas",
+    "refrigeradora",
+    "muebles",
+    "herramientas",
+]
+
+PRICE_RE = re.compile(r"S/\s*([\d,]+(?:\.\d{1,2})?)")
+DISC_RE = re.compile(r"-(\d{1,2})%")
+
+
+def _parse_price(text: str) -> float:
+    return float(text.replace(",", ""))
+
+
+def _clean_url(href: str) -> str:
+    return href.split("?")[0] if "?" in href else href
+
+
+def _upgrade_image(url: str) -> str:
+    return url.replace("width=240,height=240", "width=480,height=480") if url else ""
+
+
+def fetch_falabella(
+    search_terms: List[str] | None = None,
+    min_discount: int = 60,
+) -> List[Dict[str, Any]]:
+    """Scrape discounted deals from Saga Falabella Peru."""
+    terms = search_terms or SEARCH_TERMS
+    deals: List[Dict[str, Any]] = []
+    seen_ids = set()
+
+    chrome_path = "/usr/bin/google-chrome"
+    launch_kwargs: Dict[str, Any] = {
+        "headless": True,
+        "args": ["--no-sandbox", "--disable-dev-shm-usage"],
+    }
+    if os.path.exists(chrome_path):
+        launch_kwargs["executable_path"] = chrome_path
+
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(**launch_kwargs)
+            context = browser.new_context(
+                user_agent=(
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                ),
+                viewport={"width": 1280, "height": 900},
+            )
+            page = context.new_page()
+
+            for term in terms:
+                url = f"https://www.falabella.com.pe/falabella-pe/search?Ntt={quote_plus(term)}"
+                try:
+                    page.goto(url, wait_until="domcontentloaded", timeout=25000)
+                    page.wait_for_timeout(3000)
+                except Exception as exc:
+                    print(f"[Falabella] Timeout/error on '{term}': {exc}")
+                    continue
+
+                raw_pods = page.evaluate(
+                    """() => {
+                        const pods = Array.from(document.querySelectorAll('a[id^="testId-pod-"]'));
+                        return pods.map(el => ({
+                            id: el.id || '',
+                            href: el.href || '',
+                            img: el.querySelector('img')?.src || el.querySelector('img')?.getAttribute('data-src') || '',
+                            text: (el.innerText || '').trim()
+                        }));
+                    }"""
+                )
+
+                for pod in raw_pods:
+                    pod_id = pod["id"].replace("testId-pod-", "").strip()
+                    if not pod_id or pod_id in seen_ids:
+                        continue
+
+                    lines = [ln.strip() for ln in pod["text"].splitlines() if ln.strip()]
+                    if len(lines) < 3:
+                        continue
+
+                    prices = [_parse_price(m) for m in PRICE_RE.findall(pod["text"])]
+                    if len(prices) < 2:
+                        continue
+
+                    current_price = min(prices)
+                    original_price = max(prices)
+                    if original_price <= current_price or current_price <= 0:
+                        continue
+
+                    disc_match = DISC_RE.search(pod["text"])
+                    disc_pct = int(disc_match.group(1)) if disc_match else round((1 - current_price / original_price) * 100)
+                    # Recompute if badge differs wildly or use max accuracy
+                    computed_pct = round((1 - current_price / original_price) * 100)
+                    disc_pct = max(disc_pct, computed_pct)
+
+                    if disc_pct < min_discount:
+                        continue
+
+                    seen_ids.add(pod_id)
+                    brand = lines[0]
+                    title = lines[1] if len(lines) > 1 else brand
+                    seller_line = next((ln for ln in lines if ln.startswith("Por ")), "Por Falabella")
+                    delivery_notes = [ln for ln in lines if "Llega" in ln or "Retira" in ln]
+                    savings = round(original_price - current_price, 2)
+                    extra = " • ".join(delivery_notes[:2])
+                    details = f"{seller_line} • Ahorras S/ {savings:,.2f}" + (f" • {extra}" if extra else "")
+
+                    seller_name = seller_line.replace("Por ", "").strip() or "Falabella"
+                    deals.append({
+                        "id": f"falabella-{pod_id}",
+                        "store": "Saga Falabella",
+                        "seller": seller_name,
+                        "stock_qty": 0,
+                        "title": title,
+                        "brand": brand,
+                        "price": round(current_price, 2),
+                        "original_price": round(original_price, 2),
+                        "discount_pct": disc_pct,
+                        "savings": savings,
+                        "image_url": _upgrade_image(pod["img"]),
+                        "product_url": _clean_url(pod["href"]),
+                        "category": term.capitalize(),
+                        "details": details,
+                    })
+
+            browser.close()
+    except Exception as exc:
+        print(f"[Falabella] Browser error: {exc}")
+
+    print(f"[Saga Falabella] Found {len(deals)} deals >= {min_discount}%")
+    return deals
