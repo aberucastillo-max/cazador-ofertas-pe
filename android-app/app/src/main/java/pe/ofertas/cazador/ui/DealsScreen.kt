@@ -111,6 +111,7 @@ fun DealsScreen(
     // Estados Pestaña 0 (Liquidaciones)
     var selectedStore by remember { mutableStateOf("Todas") }
     var onlyVerified1P by remember { mutableStateOf(false) }
+    var onlyNew by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
 
     // Estados Pestaña 1 (Buscador Multi-Tienda en Vivo)
@@ -124,6 +125,7 @@ fun DealsScreen(
 
     val favoriteIds = remember(favorites) { favorites.map { it.id }.toSet() }
     val deals = feed?.deals.orEmpty()
+    val newCount = remember(deals) { deals.count { it.isNew } }
 
     // Mapa de precios actuales en vivo para comparar contra el snapshot guardado en Favoritos
     val currentLivePriceMap = remember(deals, liveResults) {
@@ -134,10 +136,11 @@ fun DealsScreen(
     }
 
     val stores = remember(deals) { listOf("Todas") + deals.map { it.store }.distinct().sorted() }
-    val filteredDeals = remember(deals, selectedStore, onlyVerified1P, searchQuery) {
+    val filteredDeals = remember(deals, selectedStore, onlyVerified1P, onlyNew, searchQuery) {
         deals.filter { d ->
             (selectedStore == "Todas" || d.store == selectedStore) &&
                 (!onlyVerified1P || d.isVerifiedSeller) &&
+                (!onlyNew || d.isNew) &&
                 (searchQuery.isBlank() ||
                     d.title.contains(searchQuery, ignoreCase = true) ||
                     d.brand.contains(searchQuery, ignoreCase = true) ||
@@ -309,6 +312,13 @@ fun DealsScreen(
                                 }
                                 item {
                                     FilterChip(
+                                        selected = onlyNew,
+                                        onClick = { onlyNew = !onlyNew },
+                                        label = { Text("🆕 Nuevas ($newCount)", fontWeight = FontWeight.Bold) }
+                                    )
+                                }
+                                item {
+                                    FilterChip(
                                         selected = onlyVerified1P,
                                         onClick = { onlyVerified1P = !onlyVerified1P },
                                         leadingIcon = {
@@ -351,6 +361,13 @@ fun DealsScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier.padding(vertical = 2.dp)
                         ) {
+                            item {
+                                FilterChip(
+                                    selected = onlyNew,
+                                    onClick = { onlyNew = !onlyNew },
+                                    label = { Text("🆕 Nuevas ($newCount)", fontWeight = FontWeight.Bold) }
+                                )
+                            }
                             item {
                                 AssistChip(
                                     onClick = { showSettings = true },
@@ -815,21 +832,39 @@ private fun DealCardCompact(
                         .fillMaxSize()
                         .padding(8.dp)
                 )
-                if (deal.discountPct > 0) {
-                    Surface(
-                        color = Color(0xFFEF4444),
-                        shape = RoundedCornerShape(999.dp),
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(6.dp)
-                    ) {
-                        Text(
-                            "-${deal.discountPct}%",
-                            color = Color.White,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                        )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                ) {
+                    if (deal.discountPct > 0) {
+                        Surface(
+                            color = Color(0xFFEF4444),
+                            shape = RoundedCornerShape(999.dp)
+                        ) {
+                            Text(
+                                "-${deal.discountPct}%",
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    if (deal.isNew) {
+                        Surface(
+                            color = Color(0xFF0284C7),
+                            shape = RoundedCornerShape(999.dp)
+                        ) {
+                            Text(
+                                "🆕 NUEVA",
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
                     }
                 }
                 if (deal.isHighResale) {

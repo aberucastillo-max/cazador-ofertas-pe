@@ -2,11 +2,10 @@ name: Cazador Comercial de Ofertas (Cada Hora)
 
 on:
   schedule:
-    # Barrido base cada hora 24/7
-    - cron: '0 * * * *'
-    # Barrido reforzado cada 30 min en horas pico de cambio de precios en Perú:
-    # 16:30, 17:30, 18:30, 19:30 PET (21:30, 22:30, 23:30, 00:30 UTC) y 23:30, 00:30 PET (04:30, 05:30 UTC)
-    - cron: '30 21,22,23,0,4,5 * * *'
+    # Usamos minuto :17 (en vez de :00) para evitar la saturación de colas de GitHub Actions
+    - cron: '17 * * * *'
+    # Barrido reforzado en ventanas pico de cambio de precios en Perú (16:47–19:47 y 23:47–00:47 PET)
+    - cron: '47 21,22,23,0,4,5 * * *'
   workflow_dispatch:
     inputs:
       min_discount:

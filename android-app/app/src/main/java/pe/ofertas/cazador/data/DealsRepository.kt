@@ -50,7 +50,12 @@ class DealsRepository(context: Context) {
     }
 
     fun fetchDeals(): Result<DealsFeed> = runCatching {
-        val req = Request.Builder().url(feedUrl).build()
+        val sep = if (feedUrl.contains("?")) "&" else "?"
+        val bustedUrl = "${feedUrl}${sep}nocache=${System.currentTimeMillis()}"
+        val req = Request.Builder()
+            .url(bustedUrl)
+            .header("Cache-Control", "no-cache")
+            .build()
         client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) error("HTTP ${resp.code}")
             val body = resp.body?.string() ?: error("Respuesta vacía")
@@ -168,8 +173,46 @@ class DealsRepository(context: Context) {
             scrapedAt = obj.optString("scraped_at"),
             resaleScore = resaleScore,
             isHighResale = isHighResale,
-            savedAt = obj.optString("saved_at", "")
+            savedAt = obj.optString("saved_at", ""),
+            isNew = obj.optBoolean("is_new", false) || obj.optString("details").contains("🆕") || obj.optString("details").contains("📉")
         )
+    }
+
+    /**
+     * Compara las ofertas recibidas contra los precios guardados en el dispositivo.
+     * Marca isNew = true si es un producto nuevo que no estaba antes en tu tablet o si bajó de precio.
+     */
+    fun applyLocalNewTracking(deals: List<Deal>, commitSeen: Boolean = true): List<Deal> {
+        val rawHist = prefs.getString("device_seen_prices_v1", null)
+        val histMap = if (rawHist != null) runCatching { JSONObject(rawHist) }.getOrNull() ?: JSONObject() else JSONObject()
+        val hasBaseline = histMap.length() > 0
+
+        val enriched = deals.map { d ->
+            val prev = if (histMap.has(d.id)) histMap.optDouble(d.id, -1.0) else -1.0
+            val locallyNew = hasBaseline && (prev < 0.0 || d.price < prev - 0.5)
+            if (commitSeen) {
+                histMap.put(d.id, d.price)
+            }
+            if (d.isNew || locallyNew) d.copy(isNew = true) else d
+        }
+
+        if (commitSeen) {
+            // Limitar tamaño a últimas 1200 entradas
+            if (histMap.length() > 1200) {
+                val trimmed = JSONObject()
+                val keys = histMap.keys()
+                var count = 0
+                while (keys.hasNext() && count < 1000) {
+                    val k = keys.next()
+                    trimmed.put(k, histMap.get(k))
+                    count++
+                }
+                prefs.edit().putString("device_seen_prices_v1", trimmed.toString()).apply()
+            } else {
+                prefs.edit().putString("device_seen_prices_v1", histMap.toString()).apply()
+            }
+        }
+        return enriched
     }
 
     private fun parseFeed(raw: String): DealsFeed {

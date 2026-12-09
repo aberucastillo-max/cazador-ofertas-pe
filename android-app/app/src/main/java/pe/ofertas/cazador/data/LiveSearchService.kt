@@ -78,6 +78,25 @@ class LiveSearchService(private val context: Context) {
     }
 
     /**
+     * Consulta en vivo directamente desde la tablet/celular el Top de mayores descuentos
+     * (OrderByBestDiscountDESC) en las 10 tiendas VTEX rápidas (~2 seg) para que el botón 🔄
+     * siempre muestre precios reales al instante sin depender de la cola de GitHub Actions.
+     */
+    suspend fun fetchLiveTopDiscounts(minDiscount: Int): List<Deal> = withContext(Dispatchers.IO) {
+        val nowStr = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date())
+        coroutineScope {
+            vtexStores.map { (storeName, baseUrl) ->
+                async {
+                    runCatching {
+                        val url = "$baseUrl/api/catalog_system/pub/products/search?_from=0&_to=39&O=OrderByBestDiscountDESC"
+                        fetchVtexUrl(storeName, url, nowStr, minDiscount, idPrefix = storeName.lowercase())
+                    }.getOrDefault(emptyList())
+                }
+            }.awaitAll().flatten()
+        }
+    }
+
+    /**
      * Consulta en paralelo (~1.3 seg) las 10 tiendas VTEX + Hiraoka (11 tiendas rápidas por HTTP).
      */
     suspend fun searchFastStores(query: String): List<Deal> = withContext(Dispatchers.IO) {
@@ -90,7 +109,8 @@ class LiveSearchService(private val context: Context) {
             val jobs = vtexStores.map { (storeName, baseUrl) ->
                 async {
                     runCatching {
-                        fetchSingleVtexStore(storeName, baseUrl, encoded, nowStr)
+                        val url = "$baseUrl/api/catalog_system/pub/products/search/?ft=$encoded&_from=0&_to=19"
+                        fetchVtexUrl(storeName, url, nowStr, minDiscount = 0, idPrefix = "live-${storeName.lowercase()}")
                     }.getOrDefault(emptyList())
                 }
             } + async {
@@ -180,13 +200,13 @@ class LiveSearchService(private val context: Context) {
         }
     }
 
-    private fun fetchSingleVtexStore(
+    private fun fetchVtexUrl(
         storeName: String,
-        baseUrl: String,
-        encodedQuery: String,
-        nowStr: String
+        url: String,
+        nowStr: String,
+        minDiscount: Int,
+        idPrefix: String
     ): List<Deal> {
-        val url = "$baseUrl/api/catalog_system/pub/products/search/?ft=$encodedQuery&_from=0&_to=19"
         val req = Request.Builder()
             .url(url)
             .header(
@@ -243,7 +263,7 @@ class LiveSearchService(private val context: Context) {
                     }
                 }
 
-                if (bestDisc < 0 || bestImg.isBlank()) continue
+                if (bestDisc < minDiscount || bestImg.isBlank()) continue
                 val link = prod.optString("link")
                 if (link.isBlank()) continue
 
@@ -264,7 +284,7 @@ class LiveSearchService(private val context: Context) {
                 val (resaleScore, isHighResale) = ResaleScorer.evaluate(
                     title = titleText,
                     brand = brandText,
-                    category = "Búsqueda en vivo",
+                    category = if (minDiscount > 0) "En vivo" else "Búsqueda en vivo",
                     price = bestPrice,
                     savings = savings,
                     discountPct = bestDisc,
@@ -274,7 +294,7 @@ class LiveSearchService(private val context: Context) {
 
                 results.add(
                     Deal(
-                        id = "live-${storeName.lowercase()}-$prodId",
+                        id = "$idPrefix-$prodId",
                         store = storeName,
                         seller = bestSeller,
                         isVerifiedSeller = is1P,
@@ -287,7 +307,7 @@ class LiveSearchService(private val context: Context) {
                         savings = savings,
                         imageUrl = bestImg,
                         productUrl = link,
-                        category = "Búsqueda en vivo",
+                        category = if (minDiscount > 0) "En vivo" else "Búsqueda en vivo",
                         details = "$resalePrefix$sellerBadge ($bestSeller)$savingsInfo$stockInfo",
                         scrapedAt = nowStr,
                         resaleScore = resaleScore,

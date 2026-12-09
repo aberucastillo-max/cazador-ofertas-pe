@@ -319,6 +319,7 @@
 <button class="filter-btn store-btn" data-store="Topitop">Topitop</button>
 <button class="filter-btn store-btn" data-store="Tottus">Tottus</button>
 <button class="filter-btn store-btn" data-store="Triathlon">Triathlon</button>
+    <button id="onlyNewBtn" class="filter-btn">🆕 Solo Nuevas</button>
     <button id="only1pBtn" class="filter-btn only1p-btn">✅ Solo 1P Oficial</button>
     <select id="minDiscSelect" class="filter-btn" style="font-weight:700;">
       <option value="40">&ge; 40% OFF</option>
@@ -345,6 +346,7 @@
     let currentTab = "FEED";
     let activeStore = "ALL";
     let only1P = false;
+    let onlyNew = false;
     let minDisc = 60;
     let query = "";
 
@@ -377,9 +379,10 @@
           const matchDisc = d.discount_pct >= minDisc;
           const matchStore = activeStore === "ALL" || d.store === activeStore;
           const match1P = !only1P || d.is_verified_seller;
+          const matchNew = !onlyNew || d.is_new;
           const q = query.toLowerCase();
           const matchQuery = !q || d.title.toLowerCase().includes(q) || d.brand.toLowerCase().includes(q) || d.category.toLowerCase().includes(q);
-          return matchDisc && matchStore && match1P && matchQuery;
+          return matchDisc && matchStore && match1P && matchNew && matchQuery;
         });
         document.getElementById("countLabel").textContent = list.length;
         document.getElementById("titleDisc").innerHTML = `&ge;${minDisc}%`;
@@ -404,7 +407,7 @@
         return `
           <article class="card ${hiClass}" oncontextmenu="event.preventDefault(); toggleFav('${d.id}');">
             <div class="img-wrap">
-              <span class="badge-disc">-${d.discount_pct}%</span>
+              <span class="badge-disc">-${d.discount_pct}%${d.is_new ? ' 🆕' : ''}</span>
               ${d.is_high_resale ? '<span class="badge-resale-top">💰 REVENTA</span>' : ''}
               ${d.is_verified_seller ? '<span class="badge-1p">✅ 1P</span>' : ''}
               <button class="fav-btn" onclick="toggleFav('${d.id}')" title="Guardar/Quitar Favorito">${isFav ? '❤️' : '🤍'}</button>
@@ -454,6 +457,12 @@
     document.getElementById("only1pBtn").addEventListener("click", e => {
       only1P = !only1P;
       e.currentTarget.classList.toggle("active", only1P);
+      render();
+    });
+
+    document.getElementById("onlyNewBtn").addEventListener("click", e => {
+      onlyNew = !onlyNew;
+      e.currentTarget.classList.toggle("active", onlyNew);
       render();
     });
 

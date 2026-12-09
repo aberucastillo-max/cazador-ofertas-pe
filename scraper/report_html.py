@@ -327,6 +327,7 @@ def generate_html_report(
   <div id="feedControls" class="controls">
     <button class="filter-btn store-btn active" data-store="ALL">Todas</button>
     {store_buttons}
+    <button id="onlyNewBtn" class="filter-btn">🆕 Solo Nuevas</button>
     <button id="only1pBtn" class="filter-btn only1p-btn">✅ Solo 1P Oficial</button>
     <select id="minDiscSelect" class="filter-btn" style="font-weight:700;">
       <option value="40">&ge; 40% OFF</option>
@@ -353,6 +354,7 @@ def generate_html_report(
     let currentTab = "FEED";
     let activeStore = "ALL";
     let only1P = false;
+    let onlyNew = false;
     let minDisc = {min_discount};
     let query = "";
 
@@ -385,9 +387,10 @@ def generate_html_report(
           const matchDisc = d.discount_pct >= minDisc;
           const matchStore = activeStore === "ALL" || d.store === activeStore;
           const match1P = !only1P || d.is_verified_seller;
+          const matchNew = !onlyNew || d.is_new;
           const q = query.toLowerCase();
           const matchQuery = !q || d.title.toLowerCase().includes(q) || d.brand.toLowerCase().includes(q) || d.category.toLowerCase().includes(q);
-          return matchDisc && matchStore && match1P && matchQuery;
+          return matchDisc && matchStore && match1P && matchNew && matchQuery;
         }});
         document.getElementById("countLabel").textContent = list.length;
         document.getElementById("titleDisc").innerHTML = `&ge;${{minDisc}}%`;
@@ -412,7 +415,7 @@ def generate_html_report(
         return `
           <article class="card ${{hiClass}}" oncontextmenu="event.preventDefault(); toggleFav('${{d.id}}');">
             <div class="img-wrap">
-              <span class="badge-disc">-${{d.discount_pct}}%</span>
+              <span class="badge-disc">-${{d.discount_pct}}%${{d.is_new ? ' 🆕' : ''}}</span>
               ${{d.is_high_resale ? '<span class="badge-resale-top">💰 REVENTA</span>' : ''}}
               ${{d.is_verified_seller ? '<span class="badge-1p">✅ 1P</span>' : ''}}
               <button class="fav-btn" onclick="toggleFav('${{d.id}}')" title="Guardar/Quitar Favorito">${{isFav ? '❤️' : '🤍'}}</button>
@@ -462,6 +465,12 @@ def generate_html_report(
     document.getElementById("only1pBtn").addEventListener("click", e => {{
       only1P = !only1P;
       e.currentTarget.classList.toggle("active", only1P);
+      render();
+    }});
+
+    document.getElementById("onlyNewBtn").addEventListener("click", e => {{
+      onlyNew = !onlyNew;
+      e.currentTarget.classList.toggle("active", onlyNew);
       render();
     }});
 

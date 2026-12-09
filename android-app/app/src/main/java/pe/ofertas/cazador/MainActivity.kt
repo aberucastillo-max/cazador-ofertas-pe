@@ -12,6 +12,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import pe.ofertas.cazador.data.DealsRepository
@@ -66,12 +67,52 @@ class MainActivity : ComponentActivity() {
                     isLoading = true
                     errorMsg = null
                     lifecycleScope.launch {
-                        val res = withContext(Dispatchers.IO) { repo.fetchDeals() }
-                        res.onSuccess {
-                            feed = it
+                        val cloudDeferred = async { withContext(Dispatchers.IO) { repo.fetchDeals() } }
+                        val liveDeferred = async {
+                            runCatching { liveSearch.fetchLiveTopDiscounts(minDiscount) }.getOrDefault(emptyList())
+                        }
+
+                        val cloudRes = cloudDeferred.await()
+                        val liveDeals = liveDeferred.await()
+
+                        val cloudFeed = cloudRes.getOrNull()
+                        if (cloudFeed != null || liveDeals.isNotEmpty()) {
+                            val mergedMap = LinkedHashMap<String, Deal>()
+                            // Prioriza los precios en vivo recién consultados desde las tiendas
+                            liveDeals.forEach { mergedMap[it.id] = it }
+                            cloudFeed?.deals?.forEach { if (!mergedMap.containsKey(it.id)) mergedMap[it.id] = it }
+
+                            val mergedList = mergedMap.values
+                                .filter { it.discountPct >= minDiscount }
+                                .sortedWith(
+                                    compareByDescending<Deal> { it.isHighResale }
+                                        .thenByDescending { it.discountPct }
+                                        .thenByDescending { it.resaleScore }
+                                        .thenByDescending { it.isVerifiedSeller }
+                                        .thenByDescending { it.savings }
+                                )
+
+                            val trackedList = withContext(Dispatchers.IO) {
+                                repo.applyLocalNewTracking(mergedList, commitSeen = true)
+                            }
+
+                            val nowLabel = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
+                            val finalUpdated = if (liveDeals.isNotEmpty()) {
+                                "En vivo $nowLabel (Nube: ${cloudFeed?.updatedAt ?: "hoy"})"
+                            } else {
+                                cloudFeed?.updatedAt ?: "Hoy $nowLabel"
+                            }
+
+                            feed = DealsFeed(
+                                updatedAt = finalUpdated,
+                                minDiscount = minDiscount,
+                                rejectedFakeCount = cloudFeed?.rejectedFakeCount ?: 0,
+                                total = trackedList.size,
+                                deals = trackedList
+                            )
                             DealsWidgetProvider.updateAll(applicationContext)
-                        }.onFailure {
-                            errorMsg = it.message ?: "Error de red"
+                        } else {
+                            errorMsg = cloudRes.exceptionOrNull()?.message ?: "Error de red"
                         }
                         isLoading = false
                     }

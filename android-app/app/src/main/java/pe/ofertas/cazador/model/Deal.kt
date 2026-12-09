@@ -19,7 +19,8 @@ data class Deal(
     val scrapedAt: String,
     val resaleScore: Int = 0,
     val isHighResale: Boolean = false,
-    val savedAt: String = ""
+    val savedAt: String = "",
+    val isNew: Boolean = false
 )
 
 data class DealsFeed(
