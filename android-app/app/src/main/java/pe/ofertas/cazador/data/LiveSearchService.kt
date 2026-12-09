@@ -245,6 +245,9 @@ class LiveSearchService(private val context: Context) {
                     for (k in 0 until sellers.length()) {
                         val sellerObj = sellers.optJSONObject(k) ?: continue
                         val offer = sellerObj.optJSONObject("commertialOffer") ?: continue
+                        if (!offer.optBoolean("IsAvailable", true)) continue
+                        val slas = offer.optJSONArray("DeliverySlaSamples")
+                        if (slas == null || slas.length() == 0) continue
                         val avail = offer.optInt("AvailableQuantity", 0)
                         val price = offer.optDouble("Price", 0.0)
                         val listPrice = offer.optDouble("ListPrice", 0.0).coerceAtLeast(price)
@@ -439,6 +442,10 @@ class LiveSearchService(private val context: Context) {
             val img = obj.optString("img").replace("width=240,height=240", "width=480,height=480")
             val text = obj.optString("text")
             if (podId.isBlank() || href.isBlank() || text.isBlank()) continue
+            val lowText = text.lowercase()
+            if (lowText.contains("agotado") || lowText.contains("sin stock") || lowText.contains("no disponible")) continue
+            val hasFulfillment = listOf("llega", "retira", "envío", "envio", "despacho").any { lowText.contains(it) }
+            if (!hasFulfillment) continue
 
             val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
             if (lines.size < 2) continue

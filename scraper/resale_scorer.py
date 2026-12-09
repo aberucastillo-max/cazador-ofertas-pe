@@ -24,7 +24,7 @@ HIGH_DEMAND_KEYWORDS = (
     "parlante", "audifono", "audífono", "soundbar", "barra de sonido",
     "consola", "playstation", "ps5", "nintendo", "xbox", "monitor", "impresora",
     "zapatilla", "bicicleta", "colchon", "colchón", "silla gamer", "escritorio",
-    "juego de comedor", "sofa", "sofá", "ropero", "juego de ollas", "bateria de cocina",
+    "juego de comedor", "sofa", "sofá", "ropero", "olla", "vaporera", "sarten", "sartén", "bateria de cocina",
 )
 
 BULK_HARDWARE_KEYWORDS = (

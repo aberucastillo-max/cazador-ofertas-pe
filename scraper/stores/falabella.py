@@ -20,7 +20,20 @@ STORE_CONFIGS = [
             "celular",
             "zapatillas",
             "refrigeradora",
+            "lavadora",
             "herramientas",
+            "olla",
+            "oster",
+            "freidora",
+            "licuadora",
+            "microondas",
+            "aspiradora",
+            "audifonos",
+            "parlante",
+            "colchon",
+            "muebles",
+            "silla",
+            "bicicleta",
         ],
     },
     {
@@ -35,6 +48,8 @@ STORE_CONFIGS = [
             "muebles",
             "iluminacion",
             "electrohogar",
+            "olla",
+            "colchon",
         ],
     },
     {
@@ -48,6 +63,8 @@ STORE_CONFIGS = [
             "celular",
             "electrodomesticos",
             "hogar",
+            "olla",
+            "freidora",
         ],
     },
 ]
@@ -124,8 +141,19 @@ def fetch_falabella(min_discount: int = 40) -> List[Dict[str, Any]]:
                         if not pod_id or pod_id in seen_ids:
                             continue
 
+                        low_text = pod["text"].lower()
+                        if any(bad in low_text for bad in ("agotado", "sin stock", "no disponible", "producto no encontrado")):
+                            continue
+
                         lines = [ln.strip() for ln in pod["text"].splitlines() if ln.strip()]
                         if len(lines) < 3:
+                            continue
+
+                        # Depurar ofertas fantasma sin opción de envío a domicilio ni retiro en tienda
+                        has_fulfillment = any(
+                            kw in low_text for kw in ("llega", "retira", "envío", "envio", "despacho")
+                        )
+                        if not has_fulfillment:
                             continue
 
                         prices = [_parse_price(m) for m in PRICE_RE.findall(pod["text"])]

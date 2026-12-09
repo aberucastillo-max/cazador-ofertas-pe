@@ -93,7 +93,15 @@ class MainActivity : ComponentActivity() {
                                 )
 
                             val trackedList = withContext(Dispatchers.IO) {
-                                repo.applyLocalNewTracking(mergedList, commitSeen = true)
+                                val list = repo.applyLocalNewTracking(mergedList, commitSeen = true)
+                                val newlyAdded = list.filter { it.isNew }
+                                if (newlyAdded.isNotEmpty()) {
+                                    pe.ofertas.cazador.worker.DealNotificationHelper.notifyNewDeals(
+                                        applicationContext,
+                                        newlyAdded
+                                    )
+                                }
+                                list
                             }
 
                             val nowLabel = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())

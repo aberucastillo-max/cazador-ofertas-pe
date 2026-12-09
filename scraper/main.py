@@ -18,7 +18,7 @@ PERU_TZ = timezone(timedelta(hours=-5))
 # Recolectamos desde 40% OFF para que el usuario pueda ajustar el % libremente (40%-95%) en el APK y la web
 MIN_DISCOUNT = int(os.environ.get("MIN_DISCOUNT", "40"))
 DEFAULT_DISPLAY_DISCOUNT = int(os.environ.get("DEFAULT_DISPLAY_DISCOUNT", "60"))
-MAX_DEALS = int(os.environ.get("MAX_DEALS", "750"))
+MAX_DEALS = int(os.environ.get("MAX_DEALS", "1200"))
 STRICT_ANTI_FAKE = os.environ.get("STRICT_ANTI_FAKE", "1") != "0"
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -207,7 +207,7 @@ def main() -> None:
             ),
             reverse=True,
         )
-        balanced.extend(store_deals[:90])
+        balanced.extend(store_deals[:120])
 
     # Sort globally: High-Resale commercial deals FIRST (by discount & score), followed smoothly by all others
     sorted_deals = sorted(

@@ -1,19 +1,6 @@
 package pe.ofertas.cazador.worker
 
-import android.Manifest
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.net.Uri
-import android.os.Build
-import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -22,11 +9,12 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
-import pe.ofertas.cazador.MainActivity
 import pe.ofertas.cazador.data.DealsRepository
+import pe.ofertas.cazador.data.LiveSearchService
 import pe.ofertas.cazador.model.Deal
-import java.net.URL
+import pe.ofertas.cazador.widget.DealsWidgetProvider
 import java.util.concurrent.TimeUnit
 
 class DealsSyncWorker(
@@ -36,104 +24,54 @@ class DealsSyncWorker(
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val repo = DealsRepository(applicationContext)
-        val result = repo.fetchDeals()
-        val feed = result.getOrElse { return@withContext Result.retry() }
+        val liveSearch = LiveSearchService(applicationContext)
 
-        pe.ofertas.cazador.widget.DealsWidgetProvider.updateAll(applicationContext)
+        val cloudDeferred = async { repo.fetchDeals() }
+        val liveDeferred = async {
+            runCatching { liveSearch.fetchLiveTopDiscounts(repo.minDiscount) }.getOrDefault(emptyList())
+        }
+
+        val cloudFeed = cloudDeferred.await().getOrNull()
+        val liveDeals = liveDeferred.await()
+
+        if (cloudFeed == null && liveDeals.isEmpty()) {
+            return@withContext Result.retry()
+        }
+
+        val mergedMap = LinkedHashMap<String, Deal>()
+        liveDeals.forEach { mergedMap[it.id] = it }
+        cloudFeed?.deals?.forEach { if (!mergedMap.containsKey(it.id)) mergedMap[it.id] = it }
+
+        val mergedList = mergedMap.values
+            .filter { it.discountPct >= repo.minDiscount }
+            .sortedWith(
+                compareByDescending<Deal> { it.isHighResale }
+                    .thenByDescending { it.discountPct }
+                    .thenByDescending { it.resaleScore }
+                    .thenByDescending { it.isVerifiedSeller }
+                    .thenByDescending { it.savings }
+            )
+
+        DealsWidgetProvider.updateAll(applicationContext)
 
         val seen = repo.getSeenIds().toMutableSet()
-        val newDeals = feed.deals.filter { it.id !in seen }
+        val tracked = repo.applyLocalNewTracking(mergedList, commitSeen = true)
+        val newDeals = tracked.filter { it.isNew || it.id !in seen }
 
-        if (newDeals.isNotEmpty()) {
-            val topDeal = newDeals.first()
-            showDealNotification(topDeal, newDeals.size)
-            seen.addAll(newDeals.map { it.id })
-            repo.saveSeenIds(seen)
+        if (newDeals.isNotEmpty() && seen.isNotEmpty()) {
+            DealNotificationHelper.notifyNewDeals(applicationContext, newDeals)
+        } else if (newDeals.isNotEmpty() && seen.isEmpty()) {
+            // Primera ejecución: notifica el top 6 para confirmar que las alertas están activas
+            DealNotificationHelper.notifyNewDeals(applicationContext, newDeals.take(6))
         }
+
+        seen.addAll(tracked.map { it.id })
+        repo.saveSeenIds(seen)
 
         Result.success()
     }
 
-    private fun showDealNotification(topDeal: Deal, newCount: Int) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                applicationContext,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) return
-        }
-
-        ensureChannel()
-
-        val openAppIntent = Intent(applicationContext, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val appPendingIntent = PendingIntent.getActivity(
-            applicationContext,
-            0,
-            openAppIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val openOfferIntent = Intent(Intent.ACTION_VIEW, Uri.parse(topDeal.productUrl))
-        val offerPendingIntent = PendingIntent.getActivity(
-            applicationContext,
-            1,
-            openOfferIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val bitmap: Bitmap? = runCatching {
-            URL(topDeal.imageUrl).openStream().use { BitmapFactory.decodeStream(it) }
-        }.getOrNull()
-
-        val title = if (newCount == 1) {
-            "🔥 -${topDeal.discountPct}% en ${topDeal.store}"
-        } else {
-            "🔥 $newCount ofertas nuevas (top -${topDeal.discountPct}%)"
-        }
-        val body = "${topDeal.title} • S/ ${String.format("%.2f", topDeal.price)} (antes S/ ${String.format("%.2f", topDeal.originalPrice)})"
-
-        val builder = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setContentIntent(appPendingIntent)
-            .addAction(android.R.drawable.ic_menu_view, "Ver oferta", offerPendingIntent)
-            .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-
-        if (bitmap != null) {
-            builder.setLargeIcon(bitmap)
-            builder.setStyle(
-                NotificationCompat.BigPictureStyle()
-                    .bigPicture(bitmap)
-                    .setSummaryText(body)
-            )
-        } else {
-            builder.setStyle(NotificationCompat.BigTextStyle().bigText(body))
-        }
-
-        NotificationManagerCompat.from(applicationContext).notify(NOTIF_ID, builder.build())
-    }
-
-    private fun ensureChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Alertas de Ofertas",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Notificaciones de descuentos >= 60% en Perú"
-            }
-            val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            nm.createNotificationChannel(channel)
-        }
-    }
-
     companion object {
-        private const val CHANNEL_ID = "ofertas_pe_alerts"
-        private const val NOTIF_ID = 6001
         private const val WORK_NAME = "cazador_ofertas_periodic_sync"
 
         fun schedule(context: Context, intervalMinutes: Int = DealsRepository(context).syncIntervalMinutes) {
