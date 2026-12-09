@@ -187,16 +187,17 @@ def generate_html_report(
       border-radius: 999px;
       font-size: 0.82rem;
     }}
-    .badge-store {{
+    .badge-resale-top {{
       position: absolute;
       top: 8px;
       right: 8px;
-      background: rgba(15, 23, 42, 0.88);
-      color: #fff;
+      background: rgba(43, 33, 18, 0.94);
+      color: #fbbf24;
+      border: 1px solid var(--gold);
       padding: 3px 7px;
       border-radius: 6px;
-      font-size: 0.72rem;
-      font-weight: 600;
+      font-size: 0.7rem;
+      font-weight: 800;
     }}
     .badge-1p {{
       position: absolute;
@@ -231,21 +232,35 @@ def generate_html_report(
       gap: 5px;
       flex: 1;
     }}
+    /* Izquierda: Marca | Derecha (misma altura): Tienda */
     .brand-row {{
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 6px;
+      gap: 8px;
     }}
-    .brand {{ color: var(--blue); font-size: 0.74rem; font-weight: 700; text-transform: uppercase; }}
-    .resale-tag {{
-      background: rgba(245, 158, 11, 0.2);
-      color: #fbbf24;
-      border: 1px solid var(--gold);
-      border-radius: 5px;
-      padding: 1px 6px;
-      font-size: 0.68rem;
+    .brand {{
+      color: var(--blue);
+      font-size: 0.75rem;
       font-weight: 800;
+      text-transform: uppercase;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }}
+    .card.high-resale .brand {{
+      color: #fbbf24;
+    }}
+    .store-inline {{
+      background: rgba(15, 23, 42, 0.75);
+      color: #e2e8f0;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 2px 7px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      white-space: nowrap;
+      flex-shrink: 0;
     }}
     .title {{
       font-size: 0.9rem;
@@ -398,7 +413,7 @@ def generate_html_report(
           <article class="card ${{hiClass}}" oncontextmenu="event.preventDefault(); toggleFav('${{d.id}}');">
             <div class="img-wrap">
               <span class="badge-disc">-${{d.discount_pct}}%</span>
-              <span class="badge-store">${{d.store}}</span>
+              ${{d.is_high_resale ? '<span class="badge-resale-top">💰 REVENTA</span>' : ''}}
               ${{d.is_verified_seller ? '<span class="badge-1p">✅ 1P</span>' : ''}}
               <button class="fav-btn" onclick="toggleFav('${{d.id}}')" title="Guardar/Quitar Favorito">${{isFav ? '❤️' : '🤍'}}</button>
               <img src="${{d.image_url}}" alt="${{d.title}}" loading="lazy" />
@@ -406,7 +421,7 @@ def generate_html_report(
             <div class="body">
               <div class="brand-row">
                 <span class="brand">${{d.brand || d.category}}</span>
-                ${{d.is_high_resale ? '<span class="resale-tag">💰 REVENTA</span>' : ''}}
+                <span class="store-inline">${{d.store}}</span>
               </div>
               <div class="title">${{d.title}}</div>
               <div class="prices">

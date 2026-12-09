@@ -230,10 +230,10 @@ fun DealsScreen(
                                 }
                                 1 -> {
                                     val statusText = when {
-                                        isLiveSearchingFast -> "Consultando Promart, Oechsle, PlazaVea, Coolbox, Carsa y Falabella..."
-                                        isLiveSearchingFalabella -> "${filteredLiveDeals.size} resultados • ⏳ Sumando Saga Falabella..."
-                                        lastLiveQuery.isNotBlank() -> "${filteredLiveDeals.size} resultados para \"$lastLiveQuery\" (dorado = 💰 alta reventa)"
-                                        else -> "Busca cualquier producto en 6 tiendas a la vez • Mantén pulsado para ❤️"
+                                        isLiveSearchingFast -> "Consultando 14 tiendas (Hiraoka, Shopstar, Promart, Oechsle, PlazaVea, Coolbox, Falabella, Sodimac, Tottus...)"
+                                        isLiveSearchingFalabella -> "${filteredLiveDeals.size} resultados • ⏳ Sumando Falabella, Sodimac y Tottus..."
+                                        lastLiveQuery.isNotBlank() -> "${filteredLiveDeals.size} resultados en 14 tiendas para \"$lastLiveQuery\""
+                                        else -> "Busca cualquier producto en vivo en 14 tiendas peruanas a la vez • Mantén pulsado para ❤️"
                                     }
                                     Text(statusText, style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
                                 }
@@ -832,20 +832,23 @@ private fun DealCardCompact(
                         )
                     }
                 }
-                Surface(
-                    color = Color(0xCC0F172A),
-                    shape = RoundedCornerShape(5.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                ) {
-                    Text(
-                        deal.store,
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
+                if (deal.isHighResale) {
+                    Surface(
+                        color = Color(0xEB2B2112),
+                        border = BorderStroke(1.dp, Color(0xFFF59E0B)),
+                        shape = RoundedCornerShape(5.dp),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                    ) {
+                        Text(
+                            "💰 REVENTA",
+                            color = Color(0xFFFBBF24),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
                 }
                 if (deal.isVerifiedSeller) {
                     Surface(
@@ -892,6 +895,7 @@ private fun DealCardCompact(
                 modifier = Modifier.padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                // Izquierda: MARCA | Derecha (a la misma altura): TIENDA
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -901,25 +905,26 @@ private fun DealCardCompact(
                         (deal.brand.ifBlank { deal.category }).uppercase(),
                         style = MaterialTheme.typography.labelSmall,
                         color = if (deal.isHighResale) Color(0xFFFBBF24) else MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 6.dp)
                     )
-                    if (deal.isHighResale) {
-                        Surface(
-                            color = Color(0x33F59E0B),
-                            border = BorderStroke(1.dp, Color(0xFFF59E0B)),
-                            shape = RoundedCornerShape(4.dp)
-                        ) {
-                            Text(
-                                "💰 REVENTA",
-                                color = Color(0xFFFBBF24),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                            )
-                        }
+                    Surface(
+                        color = Color(0xB30F172A),
+                        border = BorderStroke(1.dp, Color(0xFF334155)),
+                        shape = RoundedCornerShape(5.dp)
+                    ) {
+                        Text(
+                            deal.store,
+                            color = Color(0xFFE2E8F0),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
                     }
                 }
 

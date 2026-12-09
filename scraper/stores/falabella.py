@@ -1,4 +1,4 @@
-"""Saga Falabella Peru scraper using Playwright headless Chromium."""
+"""Falabella Group Peru scraper (Saga Falabella, Sodimac, Tottus) sharing a single Chromium session."""
 
 import os
 import re
@@ -6,17 +6,50 @@ from typing import List, Dict, Any
 from urllib.parse import quote_plus
 from playwright.sync_api import sync_playwright
 
-SEARCH_TERMS = [
-    "liquidacion",
-    "remate",
-    "oferta",
-    "televisor",
-    "laptop",
-    "celular",
-    "zapatillas",
-    "refrigeradora",
-    "muebles",
-    "herramientas",
+STORE_CONFIGS = [
+    {
+        "store": "Saga Falabella",
+        "prefix": "falabella",
+        "search_tpl": "https://www.falabella.com.pe/falabella-pe/search?Ntt={q}",
+        "default_seller": "Falabella",
+        "terms": [
+            "liquidacion",
+            "remate",
+            "televisor",
+            "laptop",
+            "celular",
+            "zapatillas",
+            "refrigeradora",
+            "herramientas",
+        ],
+    },
+    {
+        "store": "Sodimac",
+        "prefix": "sodimac",
+        "search_tpl": "https://www.sodimac.com.pe/sodimac-pe/buscar?Ntt={q}",
+        "default_seller": "Sodimac",
+        "terms": [
+            "liquidacion",
+            "taladro",
+            "herramientas",
+            "muebles",
+            "iluminacion",
+            "electrohogar",
+        ],
+    },
+    {
+        "store": "Tottus",
+        "prefix": "tottus",
+        "search_tpl": "https://www.tottus.com.pe/tottus-pe/buscar?Ntt={q}",
+        "default_seller": "Tottus",
+        "terms": [
+            "liquidacion",
+            "televisor",
+            "celular",
+            "electrodomesticos",
+            "hogar",
+        ],
+    },
 ]
 
 PRICE_RE = re.compile(r"S/\s*([\d,]+(?:\.\d{1,2})?)")
@@ -35,14 +68,9 @@ def _upgrade_image(url: str) -> str:
     return url.replace("width=240,height=240", "width=480,height=480") if url else ""
 
 
-def fetch_falabella(
-    search_terms: List[str] | None = None,
-    min_discount: int = 60,
-) -> List[Dict[str, Any]]:
-    """Scrape discounted deals from Saga Falabella Peru."""
-    terms = search_terms or SEARCH_TERMS
-    deals: List[Dict[str, Any]] = []
-    seen_ids = set()
+def fetch_falabella(min_discount: int = 40) -> List[Dict[str, Any]]:
+    """Scrape Saga Falabella, Sodimac, and Tottus in a single shared Playwright browser."""
+    all_deals: List[Dict[str, Any]] = []
 
     chrome_path = "/usr/bin/google-chrome"
     launch_kwargs: Dict[str, Any] = {
@@ -64,84 +92,98 @@ def fetch_falabella(
             )
             page = context.new_page()
 
-            for term in terms:
-                url = f"https://www.falabella.com.pe/falabella-pe/search?Ntt={quote_plus(term)}"
-                try:
-                    page.goto(url, wait_until="domcontentloaded", timeout=25000)
-                    page.wait_for_timeout(3000)
-                except Exception as exc:
-                    print(f"[Falabella] Timeout/error on '{term}': {exc}")
-                    continue
+            for cfg in STORE_CONFIGS:
+                store_name = cfg["store"]
+                prefix = cfg["prefix"]
+                seen_ids = set()
+                store_deals: List[Dict[str, Any]] = []
 
-                raw_pods = page.evaluate(
-                    """() => {
-                        const pods = Array.from(document.querySelectorAll('a[id^="testId-pod-"]'));
-                        return pods.map(el => ({
-                            id: el.id || '',
-                            href: el.href || '',
-                            img: el.querySelector('img')?.src || el.querySelector('img')?.getAttribute('data-src') || '',
-                            text: (el.innerText || '').trim()
-                        }));
-                    }"""
-                )
-
-                for pod in raw_pods:
-                    pod_id = pod["id"].replace("testId-pod-", "").strip()
-                    if not pod_id or pod_id in seen_ids:
+                for term in cfg["terms"]:
+                    url = cfg["search_tpl"].format(q=quote_plus(term))
+                    try:
+                        page.goto(url, wait_until="domcontentloaded", timeout=22000)
+                        page.wait_for_timeout(2600)
+                    except Exception as exc:
+                        print(f"[{store_name}] Timeout/error on '{term}': {exc}")
                         continue
 
-                    lines = [ln.strip() for ln in pod["text"].splitlines() if ln.strip()]
-                    if len(lines) < 3:
-                        continue
+                    raw_pods = page.evaluate(
+                        """() => {
+                            const pods = Array.from(document.querySelectorAll('a[id^="testId-pod-"]'));
+                            return pods.map(el => ({
+                                id: el.id || '',
+                                href: el.href || '',
+                                img: el.querySelector('img')?.src || el.querySelector('img')?.getAttribute('data-src') || '',
+                                text: (el.innerText || '').trim()
+                            }));
+                        }"""
+                    )
 
-                    prices = [_parse_price(m) for m in PRICE_RE.findall(pod["text"])]
-                    if len(prices) < 2:
-                        continue
+                    for pod in raw_pods:
+                        pod_id = pod["id"].replace("testId-pod-", "").strip()
+                        if not pod_id or pod_id in seen_ids:
+                            continue
 
-                    current_price = min(prices)
-                    original_price = max(prices)
-                    if original_price <= current_price or current_price <= 0:
-                        continue
+                        lines = [ln.strip() for ln in pod["text"].splitlines() if ln.strip()]
+                        if len(lines) < 3:
+                            continue
 
-                    disc_match = DISC_RE.search(pod["text"])
-                    disc_pct = int(disc_match.group(1)) if disc_match else round((1 - current_price / original_price) * 100)
-                    # Recompute if badge differs wildly or use max accuracy
-                    computed_pct = round((1 - current_price / original_price) * 100)
-                    disc_pct = max(disc_pct, computed_pct)
+                        prices = [_parse_price(m) for m in PRICE_RE.findall(pod["text"])]
+                        if len(prices) < 2:
+                            continue
 
-                    if disc_pct < min_discount:
-                        continue
+                        current_price = min(prices)
+                        original_price = max(prices)
+                        if original_price <= current_price or current_price <= 0:
+                            continue
 
-                    seen_ids.add(pod_id)
-                    brand = lines[0]
-                    title = lines[1] if len(lines) > 1 else brand
-                    seller_line = next((ln for ln in lines if ln.startswith("Por ")), "Por Falabella")
-                    delivery_notes = [ln for ln in lines if "Llega" in ln or "Retira" in ln]
-                    savings = round(original_price - current_price, 2)
-                    extra = " • ".join(delivery_notes[:2])
-                    details = f"{seller_line} • Ahorras S/ {savings:,.2f}" + (f" • {extra}" if extra else "")
+                        disc_match = DISC_RE.search(pod["text"])
+                        disc_pct = (
+                            int(disc_match.group(1))
+                            if disc_match
+                            else round((1 - current_price / original_price) * 100)
+                        )
+                        computed_pct = round((1 - current_price / original_price) * 100)
+                        disc_pct = max(disc_pct, computed_pct)
 
-                    seller_name = seller_line.replace("Por ", "").strip() or "Falabella"
-                    deals.append({
-                        "id": f"falabella-{pod_id}",
-                        "store": "Saga Falabella",
-                        "seller": seller_name,
-                        "stock_qty": 0,
-                        "title": title,
-                        "brand": brand,
-                        "price": round(current_price, 2),
-                        "original_price": round(original_price, 2),
-                        "discount_pct": disc_pct,
-                        "savings": savings,
-                        "image_url": _upgrade_image(pod["img"]),
-                        "product_url": _clean_url(pod["href"]),
-                        "category": term.capitalize(),
-                        "details": details,
-                    })
+                        if disc_pct < min_discount:
+                            continue
+
+                        seen_ids.add(pod_id)
+                        brand = lines[0]
+                        title = lines[1] if len(lines) > 1 else brand
+                        seller_line = next(
+                            (ln for ln in lines if ln.startswith("Por ")),
+                            f"Por {cfg['default_seller']}",
+                        )
+                        seller_name = seller_line.replace("Por ", "").strip() or cfg["default_seller"]
+                        delivery_notes = [ln for ln in lines if "Llega" in ln or "Retira" in ln]
+                        savings = round(original_price - current_price, 2)
+                        extra = " • ".join(delivery_notes[:2])
+                        details = f"{seller_line} • Ahorras S/ {savings:,.2f}" + (f" • {extra}" if extra else "")
+
+                        store_deals.append({
+                            "id": f"{prefix}-{pod_id}",
+                            "store": store_name,
+                            "seller": seller_name,
+                            "stock_qty": 0,
+                            "title": title,
+                            "brand": brand,
+                            "price": round(current_price, 2),
+                            "original_price": round(original_price, 2),
+                            "discount_pct": disc_pct,
+                            "savings": savings,
+                            "image_url": _upgrade_image(pod["img"]),
+                            "product_url": _clean_url(pod["href"]),
+                            "category": term.capitalize(),
+                            "details": details,
+                        })
+
+                print(f"[{store_name}] Found {len(store_deals)} deals >= {min_discount}%")
+                all_deals.extend(store_deals)
 
             browser.close()
     except Exception as exc:
-        print(f"[Falabella] Browser error: {exc}")
+        print(f"[Falabella Group] Browser error: {exc}")
 
-    print(f"[Saga Falabella] Found {len(deals)} deals >= {min_discount}%")
-    return deals
+    return all_deals

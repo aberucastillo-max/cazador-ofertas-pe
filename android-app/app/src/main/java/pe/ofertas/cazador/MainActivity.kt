@@ -87,10 +87,9 @@ class MainActivity : ComponentActivity() {
                     isLiveSearchingFalabella = true
 
                     liveSearchJob = lifecycleScope.launch {
-                        val falabellaDeferred = launch {
-                            val faDeals = liveSearch.searchFalabellaLive(trimmed)
-                            if (faDeals.isNotEmpty()) {
-                                liveResults = (liveResults + faDeals).distinctBy { it.id }
+                        val falabellaGroupDeferred = launch {
+                            liveSearch.searchFalabellaGroupLive(trimmed) { partialDeals ->
+                                liveResults = (liveResults + partialDeals).distinctBy { it.id }
                             }
                             isLiveSearchingFalabella = false
                         }
@@ -99,7 +98,7 @@ class MainActivity : ComponentActivity() {
                         liveResults = (liveResults + fastDeals).distinctBy { it.id }
                         isLiveSearchingFast = false
 
-                        falabellaDeferred.join()
+                        falabellaGroupDeferred.join()
                     }
                 }
 

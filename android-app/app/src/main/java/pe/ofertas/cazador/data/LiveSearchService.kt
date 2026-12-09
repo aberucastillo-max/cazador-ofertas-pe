@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.text.Html
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import kotlinx.coroutines.Dispatchers
@@ -16,7 +17,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
+import org.json.JSONTokener
 import pe.ofertas.cazador.model.Deal
+import pe.ofertas.cazador.model.ResaleScorer
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -32,18 +35,31 @@ class LiveSearchService(private val context: Context) {
         .readTimeout(15, TimeUnit.SECONDS)
         .build()
 
+    // 10 tiendas VTEX aprobadas (excluyendo Cassinelli, Footloose, Makro, Estilos y Oster)
     private val vtexStores = listOf(
         "Promart" to "https://www.promart.pe",
         "Oechsle" to "https://www.oechsle.pe",
         "PlazaVea" to "https://www.plazavea.com.pe",
         "Coolbox" to "https://www.coolbox.pe",
-        "Carsa" to "https://www.carsa.pe"
+        "Carsa" to "https://www.carsa.pe",
+        "Shopstar" to "https://shopstar.pe",
+        "Triathlon" to "https://www.triathlon.com.pe",
+        "Topitop" to "https://www.topitop.pe",
+        "Aruma" to "https://www.aruma.pe",
+        "Casaideas" to "https://www.casaideas.com.pe"
+    )
+
+    private val falabellaGroupConfigs = listOf(
+        Triple("Saga Falabella", "falabella", "https://www.falabella.com.pe/falabella-pe/search?Ntt="),
+        Triple("Sodimac", "sodimac", "https://www.sodimac.com.pe/sodimac-pe/buscar?Ntt="),
+        Triple("Tottus", "tottus", "https://www.tottus.com.pe/tottus-pe/buscar?Ntt=")
     )
 
     private val officialKeywords = listOf(
         "falabella", "promart", "oechsle", "coolbox", "rash",
         "plazavea", "plaza vea", "sodimac", "tottus", "carsa",
-        "efe", "curacao", "hiraoka", "tai loy", "wong", "metro",
+        "hiraoka", "shopstar", "triathlon", "topitop", "aruma", "casaideas", "casa ideas",
+        "efe", "curacao", "tai loy", "wong", "metro",
         "samsung", "lg", "sony", "makita", "philips", "lenovo", "xiaomi"
     )
 
@@ -61,6 +77,9 @@ class LiveSearchService(private val context: Context) {
         return false
     }
 
+    /**
+     * Consulta en paralelo (~1.3 seg) las 10 tiendas VTEX + Hiraoka (11 tiendas rápidas por HTTP).
+     */
     suspend fun searchFastStores(query: String): List<Deal> = withContext(Dispatchers.IO) {
         val cleanQuery = query.trim()
         if (cleanQuery.isEmpty()) return@withContext emptyList()
@@ -68,13 +87,96 @@ class LiveSearchService(private val context: Context) {
         val nowStr = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
 
         coroutineScope {
-            vtexStores.map { (storeName, baseUrl) ->
+            val jobs = vtexStores.map { (storeName, baseUrl) ->
                 async {
                     runCatching {
                         fetchSingleVtexStore(storeName, baseUrl, encoded, nowStr)
                     }.getOrDefault(emptyList())
                 }
-            }.awaitAll().flatten()
+            } + async {
+                runCatching {
+                    fetchHiraokaStore(encoded, nowStr)
+                }.getOrDefault(emptyList())
+            }
+            jobs.awaitAll().flatten()
+        }
+    }
+
+    private fun fetchHiraokaStore(encodedQuery: String, nowStr: String): List<Deal> {
+        val url = "https://hiraoka.com.pe/catalogsearch/result/?q=$encodedQuery&product_list_limit=24"
+        val req = Request.Builder()
+            .url(url)
+            .header(
+                "User-Agent",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            )
+            .build()
+
+        client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return emptyList()
+            val html = resp.body?.string() ?: return emptyList()
+            val itemRe = Regex("""<li class="item product product-item[^"]*">(.*?)</li>""", RegexOption.DOT_MATCHES_ALL)
+            val pidRe = Regex("""data-product-id="(\d+)"""")
+            val fpRe = Regex("""data-price-amount="([0-9.]+)"\s+data-price-type="finalPrice"""")
+            val opRe = Regex("""data-price-amount="([0-9.]+)"\s+data-price-type="oldPrice"""")
+            val imgRe = Regex("""<img class="product-image-photo"[^>]*?\bsrc="([^"]+)"""", RegexOption.DOT_MATCHES_ALL)
+            val brandRe = Regex("""product-item-brand">\s*(?:<a[^>]*>)?\s*([^<]+)""", RegexOption.DOT_MATCHES_ALL)
+            val nameLinkRe = Regex("""product-item-name">\s*<a[^>]*href="([^"]+)"[^>]*>\s*(.*?)\s*</a>""", RegexOption.DOT_MATCHES_ALL)
+
+            val results = mutableListOf<Deal>()
+            for (m in itemRe.findAll(html)) {
+                val blk = m.groupValues[1]
+                val pid = pidRe.find(blk)?.groupValues?.get(1) ?: continue
+                val price = fpRe.find(blk)?.groupValues?.get(1)?.toDoubleOrNull() ?: continue
+                if (price <= 0.0) continue
+                val origPrice = (opRe.find(blk)?.groupValues?.get(1)?.toDoubleOrNull() ?: price).coerceAtLeast(price)
+                val nl = nameLinkRe.find(blk) ?: continue
+                val img = imgRe.find(blk)?.groupValues?.get(1) ?: continue
+
+                val link = Html.fromHtml(nl.groupValues[1], Html.FROM_HTML_MODE_LEGACY).toString().trim()
+                val title = Html.fromHtml(nl.groupValues[2], Html.FROM_HTML_MODE_LEGACY).toString().replace(Regex("\\s+"), " ").trim()
+                val brandRaw = brandRe.find(blk)?.groupValues?.get(1).orEmpty()
+                val brand = Html.fromHtml(brandRaw, Html.FROM_HTML_MODE_LEGACY).toString().trim().ifBlank { "Hiraoka" }
+                val imgUrl = Html.fromHtml(img, Html.FROM_HTML_MODE_LEGACY).toString().trim()
+
+                val discPct = if (origPrice > price) ((1.0 - price / origPrice) * 100.0).roundToInt() else 0
+                val savings = (origPrice - price).coerceAtLeast(0.0)
+                val savingsInfo = if (savings > 0.5) " • Ahorras S/ ${String.format("%.2f", savings)}" else ""
+                val (resaleScore, isHighResale) = ResaleScorer.evaluate(
+                    title = title,
+                    brand = brand,
+                    category = "Búsqueda en vivo",
+                    price = price,
+                    savings = savings,
+                    discountPct = discPct,
+                    isVerified1P = true
+                )
+                val resalePrefix = if (isHighResale) "💰 Reventa ($resaleScore pts) • " else ""
+
+                results.add(
+                    Deal(
+                        id = "live-hiraoka-$pid",
+                        store = "Hiraoka",
+                        seller = "Hiraoka",
+                        isVerifiedSeller = true,
+                        stockQty = 0,
+                        title = title,
+                        brand = brand,
+                        price = price,
+                        originalPrice = origPrice,
+                        discountPct = discPct,
+                        savings = savings,
+                        imageUrl = imgUrl,
+                        productUrl = link,
+                        category = "Búsqueda en vivo",
+                        details = "${resalePrefix}✅ 1P Oficial (Hiraoka)$savingsInfo",
+                        scrapedAt = nowStr,
+                        resaleScore = resaleScore,
+                        isHighResale = isHighResale
+                    )
+                )
+            }
+            return results
         }
     }
 
@@ -84,7 +186,7 @@ class LiveSearchService(private val context: Context) {
         encodedQuery: String,
         nowStr: String
     ): List<Deal> {
-        val url = "$baseUrl/api/catalog_system/pub/products/search/?ft=$encodedQuery&_from=0&_to=24"
+        val url = "$baseUrl/api/catalog_system/pub/products/search/?ft=$encodedQuery&_from=0&_to=19"
         val req = Request.Builder()
             .url(url)
             .header(
@@ -159,7 +261,7 @@ class LiveSearchService(private val context: Context) {
 
                 val titleText = prod.optString("productName").trim()
                 val brandText = prod.optString("brand").trim()
-                val (resaleScore, isHighResale) = pe.ofertas.cazador.model.ResaleScorer.evaluate(
+                val (resaleScore, isHighResale) = ResaleScorer.evaluate(
                     title = titleText,
                     brand = brandText,
                     category = "Búsqueda en vivo",
@@ -197,15 +299,39 @@ class LiveSearchService(private val context: Context) {
         }
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
-    suspend fun searchFalabellaLive(query: String): List<Deal> = withContext(Dispatchers.Main) {
+    /**
+     * Consulta progresivamente Saga Falabella, Sodimac y Tottus mediante WebView invisible en Android.
+     */
+    suspend fun searchFalabellaGroupLive(
+        query: String,
+        onPartialResults: (List<Deal>) -> Unit
+    ) {
         val cleanQuery = query.trim()
-        if (cleanQuery.isEmpty()) return@withContext emptyList()
+        if (cleanQuery.isEmpty()) return
         val encoded = URLEncoder.encode(cleanQuery, "UTF-8")
-        val targetUrl = "https://www.falabella.com.pe/falabella-pe/search?Ntt=$encoded"
         val nowStr = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
 
-        val rawJson = withTimeoutOrNull(13_000L) {
+        for ((storeName, prefix, urlPrefix) in falabellaGroupConfigs) {
+            val deals = searchSinglePodWebView(
+                storeName = storeName,
+                prefix = prefix,
+                targetUrl = "$urlPrefix$encoded",
+                nowStr = nowStr
+            )
+            if (deals.isNotEmpty()) {
+                onPartialResults(deals)
+            }
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private suspend fun searchSinglePodWebView(
+        storeName: String,
+        prefix: String,
+        targetUrl: String,
+        nowStr: String
+    ): List<Deal> = withContext(Dispatchers.Main) {
+        val rawJson = withTimeoutOrNull(11_000L) {
             suspendCancellableCoroutine<String?> { cont ->
                 val webView = WebView(context.applicationContext)
                 val mainHandler = Handler(Looper.getMainLooper())
@@ -245,7 +371,7 @@ class LiveSearchService(private val context: Context) {
                             if (completed) return@postDelayed
                             val js = """
                                 (function() {
-                                    const pods = Array.from(document.querySelectorAll('a[id^="testId-pod-"]')).slice(0, 28);
+                                    const pods = Array.from(document.querySelectorAll('a[id^="testId-pod-"]')).slice(0, 22);
                                     return pods.map(el => ({
                                         id: el.id || '',
                                         href: (el.href || '').split('?')[0],
@@ -257,7 +383,7 @@ class LiveSearchService(private val context: Context) {
                             webView.evaluateJavascript(js) { evalRes ->
                                 finish(evalRes)
                             }
-                        }, 2200L)
+                        }, 2100L)
                     }
                 }
 
@@ -265,13 +391,18 @@ class LiveSearchService(private val context: Context) {
             }
         } ?: return@withContext emptyList()
 
-        parseFalabellaJson(rawJson, nowStr)
+        parseFalabellaGroupJson(storeName, prefix, rawJson, nowStr)
     }
 
-    private fun parseFalabellaJson(rawEval: String, nowStr: String): List<Deal> = runCatching {
+    private fun parseFalabellaGroupJson(
+        storeName: String,
+        prefix: String,
+        rawEval: String,
+        nowStr: String
+    ): List<Deal> = runCatching {
         val trimmed = rawEval.trim()
         if (trimmed.isEmpty() || trimmed == "null") return emptyList()
-        val parsed = org.json.JSONTokener(trimmed).nextValue()
+        val parsed = JSONTokener(trimmed).nextValue()
         val arr = when (parsed) {
             is JSONArray -> parsed
             is String -> JSONArray(parsed)
@@ -304,9 +435,9 @@ class LiveSearchService(private val context: Context) {
             val calcDisc = if (origPrice > curPrice) ((1.0 - curPrice / origPrice) * 100.0).roundToInt() else 0
             val discPct = maxOf(badgeDisc, calcDisc)
 
-            val sellerLine = lines.firstOrNull { it.startsWith("Por ") } ?: "Por Falabella"
-            val seller = sellerLine.removePrefix("Por ").trim().ifBlank { "Falabella" }
-            val is1P = isOfficial1P(seller, "Saga Falabella")
+            val sellerLine = lines.firstOrNull { it.startsWith("Por ") } ?: "Por $storeName"
+            val seller = sellerLine.removePrefix("Por ").trim().ifBlank { storeName }
+            val is1P = isOfficial1P(seller, storeName)
             if (isFakeInflated3P(origPrice, curPrice, discPct, is1P)) continue
 
             val savings = (origPrice - curPrice).coerceAtLeast(0.0)
@@ -315,7 +446,7 @@ class LiveSearchService(private val context: Context) {
 
             val titleText = if (lines.size > 1) lines[1] else lines[0]
             val brandText = lines[0]
-            val (resaleScore, isHighResale) = pe.ofertas.cazador.model.ResaleScorer.evaluate(
+            val (resaleScore, isHighResale) = ResaleScorer.evaluate(
                 title = titleText,
                 brand = brandText,
                 category = "Búsqueda en vivo",
@@ -328,8 +459,8 @@ class LiveSearchService(private val context: Context) {
 
             out.add(
                 Deal(
-                    id = "live-falabella-$podId",
-                    store = "Saga Falabella",
+                    id = "live-$prefix-$podId",
+                    store = storeName,
                     seller = seller,
                     isVerifiedSeller = is1P,
                     stockQty = 0,

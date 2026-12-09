@@ -8,6 +8,7 @@ from typing import List, Dict, Any
 
 from stores.vtex import fetch_vtex_store
 from stores.falabella import fetch_falabella
+from stores.hiraoka import fetch_hiraoka
 from stores.ripley import fetch_ripley
 from report_html import generate_html_report
 from resale_scorer import compute_resale_score
@@ -16,7 +17,7 @@ PERU_TZ = timezone(timedelta(hours=-5))
 # Recolectamos desde 40% OFF para que el usuario pueda ajustar el % libremente (40%-95%) en el APK y la web
 MIN_DISCOUNT = int(os.environ.get("MIN_DISCOUNT", "40"))
 DEFAULT_DISPLAY_DISCOUNT = int(os.environ.get("DEFAULT_DISPLAY_DISCOUNT", "60"))
-MAX_DEALS = int(os.environ.get("MAX_DEALS", "400"))
+MAX_DEALS = int(os.environ.get("MAX_DEALS", "750"))
 STRICT_ANTI_FAKE = os.environ.get("STRICT_ANTI_FAKE", "1") != "0"
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -33,9 +34,15 @@ OFFICIAL_SELLER_KEYWORDS = (
     "sodimac",
     "tottus",
     "carsa",
+    "hiraoka",
+    "shopstar",
+    "triathlon",
+    "topitop",
+    "aruma",
+    "casaideas",
+    "casa ideas",
     "efe",
     "curacao",
-    "hiraoka",
     "tai loy",
     "wong",
     "metro",
@@ -95,19 +102,29 @@ def main() -> None:
 
     all_deals: List[Dict[str, Any]] = []
 
-    # 1. Promart (VTEX API)
-    all_deals.extend(fetch_vtex_store("Promart", "https://www.promart.pe", pages=4, min_discount=MIN_DISCOUNT))
+    # 1. Tiendas VTEX (Promart, Oechsle, Coolbox, PlazaVea, Carsa + nuevas aprobadas: Shopstar, Triathlon, Topitop, Aruma, Casaideas)
+    vtex_targets = [
+        ("Promart", "https://www.promart.pe", 3),
+        ("Oechsle", "https://www.oechsle.pe", 3),
+        ("Coolbox", "https://www.coolbox.pe", 3),
+        ("PlazaVea", "https://www.plazavea.com.pe", 3),
+        ("Carsa", "https://www.carsa.pe", 2),
+        ("Shopstar", "https://shopstar.pe", 3),
+        ("Triathlon", "https://www.triathlon.com.pe", 2),
+        ("Topitop", "https://www.topitop.pe", 2),
+        ("Aruma", "https://www.aruma.pe", 2),
+        ("Casaideas", "https://www.casaideas.com.pe", 2),
+    ]
+    for store_name, base_url, pages in vtex_targets:
+        all_deals.extend(fetch_vtex_store(store_name, base_url, pages=pages, min_discount=MIN_DISCOUNT))
 
-    # 2. Saga Falabella (Playwright)
+    # 2. Hiraoka (SSR HTML rápido)
+    all_deals.extend(fetch_hiraoka(min_discount=MIN_DISCOUNT))
+
+    # 3. Grupo Falabella (Saga Falabella, Sodimac y Tottus en una sola sesión Playwright)
     all_deals.extend(fetch_falabella(min_discount=MIN_DISCOUNT))
 
-    # 3. Oechsle, Coolbox, PlazaVea & Carsa (VTEX APIs)
-    all_deals.extend(fetch_vtex_store("Oechsle", "https://www.oechsle.pe", pages=3, min_discount=MIN_DISCOUNT))
-    all_deals.extend(fetch_vtex_store("Coolbox", "https://www.coolbox.pe", pages=3, min_discount=MIN_DISCOUNT))
-    all_deals.extend(fetch_vtex_store("PlazaVea", "https://www.plazavea.com.pe", pages=3, min_discount=MIN_DISCOUNT))
-    all_deals.extend(fetch_vtex_store("Carsa", "https://www.carsa.pe", pages=2, min_discount=MIN_DISCOUNT))
-
-    # 4. Ripley (gracefully skips if Cloudflare Turnstile is active)
+    # 4. Ripley (omite limpiamente si Cloudflare anti-bot está activo)
     all_deals.extend(fetch_ripley(min_discount=MIN_DISCOUNT))
 
     # Deduplicate and apply strict commercial anti-fake-discount filter
