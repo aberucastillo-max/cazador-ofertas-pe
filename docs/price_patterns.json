@@ -2,7 +2,7 @@
   "by_weekday": {
     "Lun": 81,
     "Mar": 1001,
-    "Mie": 96,
+    "Mie": 102,
     "Jue": 89,
     "Vie": 123,
     "Sab": 244,
@@ -10,7 +10,7 @@
   },
   "by_hour_pet": {
     "00": 78,
-    "01": 4,
+    "01": 10,
     "02": 0,
     "03": 0,
     "04": 0,
@@ -109,12 +109,12 @@
     "Casaideas": {
       "by_weekday": {
         "Mar": 102,
-        "Mie": 3
+        "Mie": 4
       },
       "by_hour_pet": {
         "19": 99,
         "23": 3,
-        "01": 3
+        "01": 4
       }
     },
     "Hiraoka": {
@@ -128,11 +128,13 @@
     },
     "Saga Falabella": {
       "by_weekday": {
-        "Mar": 10
+        "Mar": 10,
+        "Mie": 5
       },
       "by_hour_pet": {
         "19": 7,
-        "23": 3
+        "23": 3,
+        "01": 5
       }
     },
     "Sodimac": {
@@ -153,6 +155,6 @@
       }
     }
   },
-  "last_updated": "2026-12-09 01:34 PET",
+  "last_updated": "2026-12-09 01:57 PET",
   "note": "Linea base empirica extraida de PriceValidUntil/ERP + acumulador automatico por hora"
 }
