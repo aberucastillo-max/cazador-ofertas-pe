@@ -1,7 +1,7 @@
 {
   "by_weekday": {
     "Lun": 81,
-    "Mar": 936,
+    "Mar": 1001,
     "Mie": 92,
     "Jue": 89,
     "Vie": 123,
@@ -32,15 +32,16 @@
     "20": 0,
     "21": 0,
     "22": 0,
-    "23": 31
+    "23": 96
   },
   "by_store": {
     "Promart": {
       "by_weekday": {
-        "Mar": 1
+        "Mar": 2
       },
       "by_hour_pet": {
-        "19": 1
+        "19": 1,
+        "23": 1
       }
     },
     "Oechsle": {
@@ -61,34 +62,38 @@
     },
     "Carsa": {
       "by_weekday": {
-        "Mar": 98
+        "Mar": 99
       },
       "by_hour_pet": {
-        "19": 98
+        "19": 98,
+        "23": 1
       }
     },
     "Shopstar": {
       "by_weekday": {
-        "Mar": 129
+        "Mar": 130
       },
       "by_hour_pet": {
-        "19": 129
+        "19": 129,
+        "23": 1
       }
     },
     "Triathlon": {
       "by_weekday": {
-        "Mar": 50
+        "Mar": 100
       },
       "by_hour_pet": {
-        "19": 50
+        "19": 50,
+        "23": 50
       }
     },
     "Topitop": {
       "by_weekday": {
-        "Mar": 99
+        "Mar": 103
       },
       "by_hour_pet": {
-        "19": 99
+        "19": 99,
+        "23": 4
       }
     },
     "Aruma": {
@@ -101,34 +106,38 @@
     },
     "Casaideas": {
       "by_weekday": {
-        "Mar": 99
+        "Mar": 102
       },
       "by_hour_pet": {
-        "19": 99
+        "19": 99,
+        "23": 3
       }
     },
     "Hiraoka": {
       "by_weekday": {
-        "Mar": 28
+        "Mar": 29
       },
       "by_hour_pet": {
-        "19": 28
+        "19": 28,
+        "23": 1
       }
     },
     "Saga Falabella": {
       "by_weekday": {
-        "Mar": 7
+        "Mar": 10
       },
       "by_hour_pet": {
-        "19": 7
+        "19": 7,
+        "23": 3
       }
     },
     "Sodimac": {
       "by_weekday": {
-        "Mar": 11
+        "Mar": 12
       },
       "by_hour_pet": {
-        "19": 11
+        "19": 11,
+        "23": 1
       }
     },
     "Tottus": {
@@ -140,6 +149,6 @@
       }
     }
   },
-  "last_updated": "2026-12-08 19:16 PET",
+  "last_updated": "2026-12-08 23:26 PET",
   "note": "Linea base empirica extraida de PriceValidUntil/ERP + acumulador automatico por hora"
 }
