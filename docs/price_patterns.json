@@ -2,7 +2,7 @@
   "by_weekday": {
     "Lun": 81,
     "Mar": 1001,
-    "Mie": 92,
+    "Mie": 96,
     "Jue": 89,
     "Vie": 123,
     "Sab": 244,
@@ -10,7 +10,7 @@
   },
   "by_hour_pet": {
     "00": 78,
-    "01": 0,
+    "01": 4,
     "02": 0,
     "03": 0,
     "04": 0,
@@ -46,10 +46,12 @@
     },
     "Oechsle": {
       "by_weekday": {
-        "Mar": 4
+        "Mar": 4,
+        "Mie": 1
       },
       "by_hour_pet": {
-        "19": 4
+        "19": 4,
+        "01": 1
       }
     },
     "PlazaVea": {
@@ -106,11 +108,13 @@
     },
     "Casaideas": {
       "by_weekday": {
-        "Mar": 102
+        "Mar": 102,
+        "Mie": 3
       },
       "by_hour_pet": {
         "19": 99,
-        "23": 3
+        "23": 3,
+        "01": 3
       }
     },
     "Hiraoka": {
@@ -149,6 +153,6 @@
       }
     }
   },
-  "last_updated": "2026-12-08 23:26 PET",
+  "last_updated": "2026-12-09 01:34 PET",
   "note": "Linea base empirica extraida de PriceValidUntil/ERP + acumulador automatico por hora"
 }
