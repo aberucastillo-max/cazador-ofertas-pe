@@ -10,6 +10,7 @@ from stores.vtex import fetch_vtex_store
 from stores.falabella import fetch_falabella
 from stores.hiraoka import fetch_hiraoka
 from stores.ripley import fetch_ripley
+from stores.no_list_price import fetch_no_list_price_opportunities
 from report_html import generate_html_report
 from resale_scorer import compute_resale_score
 
@@ -124,7 +125,10 @@ def main() -> None:
     # 3. Grupo Falabella (Saga Falabella, Sodimac y Tottus en una sola sesión Playwright)
     all_deals.extend(fetch_falabella(min_discount=MIN_DISCOUNT))
 
-    # 4. Ripley (omite limpiamente si Cloudflare anti-bot está activo)
+    # 4. Cazador de oportunidades únicas SIN precio anterior (pisos de mercado por especificación)
+    all_deals.extend(fetch_no_list_price_opportunities())
+
+    # 5. Ripley (omite limpiamente si Cloudflare anti-bot está activo)
     all_deals.extend(fetch_ripley(min_discount=MIN_DISCOUNT))
 
     # Deduplicate and apply strict commercial anti-fake-discount filter
@@ -136,6 +140,14 @@ def main() -> None:
         seller = d.get("seller") or d["store"]
         is_1p = is_official_1p_seller(seller, d["store"])
         prev_price = history.get(d["id"])
+
+        # Si la tienda quitó el precio anterior pero nuestro history.json registró un precio mayor previo,
+        # recuperamos el descuento implícito real!
+        if prev_price is not None and prev_price > d["price"] * 1.15 and d["original_price"] <= d["price"] * 1.05:
+            d["original_price"] = round(prev_price, 2)
+            d["savings"] = round(prev_price - d["price"], 2)
+            d["discount_pct"] = round((1.0 - d["price"] / prev_price) * 100)
+            d["no_list_price"] = True
 
         if STRICT_ANTI_FAKE and is_fake_inflated_3p(d, is_1p, prev_price):
             rejected_fake += 1
@@ -150,7 +162,12 @@ def main() -> None:
             stock_badge = f" • 📦 Stock: {stock_qty}"
 
         seller_badge = "✅ 1P Oficial" if is_1p else "🏪 Marketplace 3P"
-        base_detail = f"{seller_badge} ({seller}) • Ahorras S/ {d['savings']:,.2f}{stock_badge}"
+        no_lp_prefix = (
+            f"💎 SIN PRECIO ANTERIOR (Ref. S/ {d['original_price']:,.0f}) • "
+            if d.get("no_list_price")
+            else ""
+        )
+        base_detail = f"{no_lp_prefix}{seller_badge} ({seller}) • Ahorras S/ {d['savings']:,.2f}{stock_badge}"
 
         if prev_price is None:
             d["is_new"] = True

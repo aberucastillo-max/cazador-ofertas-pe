@@ -482,4 +482,70 @@ class LiveSearchService(private val context: Context) {
         }
         out
     }.getOrDefault(emptyList())
+
+    /**
+     * Detecta oportunidades únicas SIN precio anterior tachado (o con poco % nominal) comparando
+     * el precio neto de cada artículo contra la mediana real de las demás tiendas para esa búsqueda.
+     */
+    fun enrichWithCrossStoreMedian(deals: List<Deal>, query: String): List<Deal> {
+        if (deals.size < 4) return deals
+        val qTokens = query.lowercase().split(Regex("\\s+")).filter { it.length >= 3 }
+        val accessoryWords = listOf(
+            "case ", "funda", "mica", "cable", "cargador", "soporte", "rack",
+            "control", "adaptador", "correa", "protector", "bateria", "broca"
+        )
+
+        // Seleccionar artículos principales (no accesorios baratos) para calcular la mediana real del mercado
+        val mainCandidates = deals.filter { d ->
+            val tl = d.title.lowercase()
+            val matchesQuery = qTokens.isEmpty() || qTokens.first().let { tl.contains(it) }
+            val notAccessory = accessoryWords.none { tl.contains(it) }
+            matchesQuery && notAccessory && d.price >= 45.0
+        }
+        if (mainCandidates.size < 4) return deals
+
+        val sortedPrices = mainCandidates.map { it.price }.sorted()
+        // Descartar cuartil inferior extremo por si quedó algún accesorio suelto
+        val upperCluster = sortedPrices.drop(sortedPrices.size / 4)
+        if (upperCluster.size < 3) return deals
+        val medianPrice = upperCluster[upperCluster.size / 2]
+        if (medianPrice < 80.0) return deals
+
+        val candidateIds = mainCandidates.map { it.id }.toSet()
+
+        return deals.map { d ->
+            // Si no es accesorio, vale al menos 25% del precio mediano (para no confundir repuestos),
+            // cuesta >=28% menos que la mediana de las otras tiendas y no traía un gran descuento tachado:
+            if (
+                d.id in candidateIds &&
+                d.price >= medianPrice * 0.22 &&
+                d.price <= medianPrice * 0.72 &&
+                d.discountPct < 28
+            ) {
+                val implicitDisc = ((1.0 - d.price / medianPrice) * 100.0).roundToInt()
+                val implicitSavings = (medianPrice - d.price).coerceAtLeast(0.0)
+                val (newScore, newHigh) = ResaleScorer.evaluate(
+                    title = d.title,
+                    brand = d.brand,
+                    category = d.category,
+                    price = d.price,
+                    savings = implicitSavings,
+                    discountPct = implicitDisc,
+                    isVerified1P = d.isVerifiedSeller
+                )
+                val cleanDet = d.details.removePrefix("💰 Reventa (${d.resaleScore} pts) • ")
+                val tag = "💎 SIN PRECIO ANT. (-$implicitDisc% vs mercado S/ ${String.format("%.0f", medianPrice)}) • "
+                d.copy(
+                    originalPrice = maxOf(d.originalPrice, medianPrice),
+                    discountPct = maxOf(d.discountPct, implicitDisc),
+                    savings = maxOf(d.savings, implicitSavings),
+                    resaleScore = maxOf(d.resaleScore, newScore),
+                    isHighResale = d.isHighResale || newHigh,
+                    details = if (cleanDet.contains("💎 SIN PRECIO ANT.")) d.details else tag + cleanDet
+                )
+            } else {
+                d
+            }
+        }
+    }
 }
