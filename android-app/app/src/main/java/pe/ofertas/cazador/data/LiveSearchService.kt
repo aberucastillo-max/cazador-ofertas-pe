@@ -157,6 +157,19 @@ class LiveSearchService(private val context: Context) {
                 }
                 val savingsInfo = if (savings > 0.5) " • Ahorras S/ ${String.format("%.2f", savings)}" else ""
 
+                val titleText = prod.optString("productName").trim()
+                val brandText = prod.optString("brand").trim()
+                val (resaleScore, isHighResale) = pe.ofertas.cazador.model.ResaleScorer.evaluate(
+                    title = titleText,
+                    brand = brandText,
+                    category = "Búsqueda en vivo",
+                    price = bestPrice,
+                    savings = savings,
+                    discountPct = bestDisc,
+                    isVerified1P = is1P
+                )
+                val resalePrefix = if (isHighResale) "💰 Reventa ($resaleScore pts) • " else ""
+
                 results.add(
                     Deal(
                         id = "live-${storeName.lowercase()}-$prodId",
@@ -164,8 +177,8 @@ class LiveSearchService(private val context: Context) {
                         seller = bestSeller,
                         isVerifiedSeller = is1P,
                         stockQty = bestStock,
-                        title = prod.optString("productName").trim(),
-                        brand = prod.optString("brand").trim(),
+                        title = titleText,
+                        brand = brandText,
                         price = bestPrice,
                         originalPrice = bestOrig,
                         discountPct = bestDisc,
@@ -173,8 +186,10 @@ class LiveSearchService(private val context: Context) {
                         imageUrl = bestImg,
                         productUrl = link,
                         category = "Búsqueda en vivo",
-                        details = "$sellerBadge ($bestSeller)$savingsInfo$stockInfo",
-                        scrapedAt = nowStr
+                        details = "$resalePrefix$sellerBadge ($bestSeller)$savingsInfo$stockInfo",
+                        scrapedAt = nowStr,
+                        resaleScore = resaleScore,
+                        isHighResale = isHighResale
                     )
                 )
             }
@@ -298,6 +313,19 @@ class LiveSearchService(private val context: Context) {
             val sellerBadge = if (is1P) "✅ 1P Oficial" else "🏪 3P"
             val savingsInfo = if (savings > 0.5) " • Ahorras S/ ${String.format("%.2f", savings)}" else ""
 
+            val titleText = if (lines.size > 1) lines[1] else lines[0]
+            val brandText = lines[0]
+            val (resaleScore, isHighResale) = pe.ofertas.cazador.model.ResaleScorer.evaluate(
+                title = titleText,
+                brand = brandText,
+                category = "Búsqueda en vivo",
+                price = curPrice,
+                savings = savings,
+                discountPct = discPct,
+                isVerified1P = is1P
+            )
+            val resalePrefix = if (isHighResale) "💰 Reventa ($resaleScore pts) • " else ""
+
             out.add(
                 Deal(
                     id = "live-falabella-$podId",
@@ -305,8 +333,8 @@ class LiveSearchService(private val context: Context) {
                     seller = seller,
                     isVerifiedSeller = is1P,
                     stockQty = 0,
-                    title = if (lines.size > 1) lines[1] else lines[0],
-                    brand = lines[0],
+                    title = titleText,
+                    brand = brandText,
                     price = curPrice,
                     originalPrice = origPrice,
                     discountPct = discPct,
@@ -314,8 +342,10 @@ class LiveSearchService(private val context: Context) {
                     imageUrl = img,
                     productUrl = href,
                     category = "Búsqueda en vivo",
-                    details = "$sellerBadge ($seller)$savingsInfo",
-                    scrapedAt = nowStr
+                    details = "$resalePrefix$sellerBadge ($seller)$savingsInfo",
+                    scrapedAt = nowStr,
+                    resaleScore = resaleScore,
+                    isHighResale = isHighResale
                 )
             )
         }

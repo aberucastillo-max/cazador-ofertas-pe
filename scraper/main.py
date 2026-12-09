@@ -10,6 +10,7 @@ from stores.vtex import fetch_vtex_store
 from stores.falabella import fetch_falabella
 from stores.ripley import fetch_ripley
 from report_html import generate_html_report
+from resale_scorer import compute_resale_score
 
 PERU_TZ = timezone(timedelta(hours=-5))
 # Recolectamos desde 40% OFF para que el usuario pueda ajustar el % libremente (40%-95%) en el APK y la web
@@ -146,12 +147,17 @@ def main() -> None:
             d["details"] = base_detail
 
         d["scraped_at"] = updated_at
+        resale_score, is_high_resale = compute_resale_score(d)
+        d["resale_score"] = resale_score
+        d["is_high_resale"] = is_high_resale
+        if is_high_resale:
+            d["details"] = f"💰 Reventa ({resale_score} pts) • " + d["details"]
         history[d["id"]] = d["price"]
         clean_deals.append(d)
 
     print(f"[Anti-Fake Filter] Rejected {rejected_fake} artificially inflated 3P marketplace listings.")
 
-    # Balance up to 90 per store so all stores and 40%-98% ranges are covered
+    # Balance up to 90 per store prioritizing high-resale commercial opportunities first
     by_store: Dict[str, List[Dict[str, Any]]] = {}
     for d in clean_deals:
         by_store.setdefault(d["store"], []).append(d)
@@ -159,14 +165,26 @@ def main() -> None:
     balanced: List[Dict[str, Any]] = []
     for store_deals in by_store.values():
         store_deals.sort(
-            key=lambda d: (d["discount_pct"], 1 if d["is_verified_seller"] else 0, d["savings"]),
+            key=lambda d: (
+                1 if d["is_high_resale"] else 0,
+                d["discount_pct"],
+                d["resale_score"],
+                d["savings"],
+            ),
             reverse=True,
         )
         balanced.extend(store_deals[:90])
 
+    # Sort globally: High-Resale commercial deals FIRST (by discount & score), followed smoothly by all others
     sorted_deals = sorted(
         balanced,
-        key=lambda d: (d["discount_pct"], 1 if d["is_verified_seller"] else 0, d["savings"]),
+        key=lambda d: (
+            1 if d["is_high_resale"] else 0,
+            d["discount_pct"],
+            d["resale_score"],
+            1 if d["is_verified_seller"] else 0,
+            d["savings"],
+        ),
         reverse=True,
     )[:MAX_DEALS]
 

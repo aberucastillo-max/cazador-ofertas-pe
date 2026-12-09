@@ -1,4 +1,4 @@
-"""Generate a 2-column responsive HTML report (docs/index.html) with scrollbar, jump buttons, and configurable %."""
+"""Generate responsive HTML report (docs/index.html) with High-Resale highlight and Favorites Snapshot tab."""
 
 import html
 import json
@@ -28,7 +28,9 @@ def generate_html_report(
     :root {{
       --bg: #0f172a;
       --card: #1e293b;
+      --card-resale: #2b2112;
       --border: #334155;
+      --gold: #f59e0b;
       --text: #f8fafc;
       --muted: #94a3b8;
       --accent: #ef4444;
@@ -41,20 +43,12 @@ def generate_html_report(
       scrollbar-width: auto;
       scrollbar-color: var(--blue) #1e293b;
     }}
-    /* Barra de desplazamiento visible y fácil de arrastrar */
-    ::-webkit-scrollbar {{
-      width: 14px;
-    }}
-    ::-webkit-scrollbar-track {{
-      background: #1e293b;
-    }}
+    ::-webkit-scrollbar {{ width: 14px; }}
+    ::-webkit-scrollbar-track {{ background: #1e293b; }}
     ::-webkit-scrollbar-thumb {{
       background: var(--blue);
       border-radius: 999px;
       border: 3px solid #1e293b;
-    }}
-    ::-webkit-scrollbar-thumb:hover {{
-      background: #7dd3fc;
     }}
     body {{
       margin: 0;
@@ -66,7 +60,7 @@ def generate_html_report(
     }}
     header {{
       max-width: 1440px;
-      margin: 0 auto 16px;
+      margin: 0 auto 12px;
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
@@ -77,6 +71,27 @@ def generate_html_report(
     }}
     h1 {{ margin: 0; font-size: 1.35rem; }}
     .meta {{ color: var(--muted); font-size: 0.85rem; margin-top: 4px; }}
+    .tabs {{
+      max-width: 1440px;
+      margin: 0 auto 14px;
+      display: flex;
+      gap: 10px;
+    }}
+    .tab-btn {{
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 10px 18px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 0.9rem;
+    }}
+    .tab-btn.active {{
+      background: var(--blue);
+      color: #0f172a;
+      border-color: var(--blue);
+    }}
     .controls {{
       max-width: 1440px;
       margin: 0 auto 16px;
@@ -117,7 +132,6 @@ def generate_html_report(
       flex: 1;
       max-width: 300px;
     }}
-    /* Aprovecha todo el ancho en tablet (3-4+ col) y mantiene 2 columnas en celular */
     .grid {{
       max-width: 1440px;
       margin: 0 auto;
@@ -139,6 +153,13 @@ def generate_html_report(
       display: flex;
       flex-direction: column;
       transition: transform 0.15s ease;
+      user-select: none;
+    }}
+    /* Color distinto para artículos de alta probabilidad de reventa (sin separarlos en grupo aparte) */
+    .card.high-resale {{
+      background: var(--card-resale);
+      border: 2px solid var(--gold);
+      box-shadow: 0 0 14px rgba(245, 158, 11, 0.16);
     }}
     .card:hover {{ transform: translateY(-2px); }}
     .img-wrap {{
@@ -188,6 +209,21 @@ def generate_html_report(
       font-size: 0.7rem;
       font-weight: 700;
     }}
+    .fav-btn {{
+      position: absolute;
+      bottom: 6px;
+      right: 8px;
+      background: rgba(15, 23, 42, 0.85);
+      border: none;
+      border-radius: 999px;
+      width: 34px;
+      height: 34px;
+      font-size: 1.05rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }}
     .body {{
       padding: 12px;
       display: flex;
@@ -195,7 +231,22 @@ def generate_html_report(
       gap: 5px;
       flex: 1;
     }}
+    .brand-row {{
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }}
     .brand {{ color: var(--blue); font-size: 0.74rem; font-weight: 700; text-transform: uppercase; }}
+    .resale-tag {{
+      background: rgba(245, 158, 11, 0.2);
+      color: #fbbf24;
+      border: 1px solid var(--gold);
+      border-radius: 5px;
+      padding: 1px 6px;
+      font-size: 0.68rem;
+      font-weight: 800;
+    }}
     .title {{
       font-size: 0.9rem;
       font-weight: 600;
@@ -209,6 +260,7 @@ def generate_html_report(
     .price-now {{ color: var(--green); font-size: 1.15rem; font-weight: 800; }}
     .price-old {{ color: var(--muted); text-decoration: line-through; font-size: 0.82rem; }}
     .details {{ color: var(--muted); font-size: 0.76rem; line-height: 1.3; }}
+    .compare-note {{ font-size: 0.76rem; font-weight: 700; padding: 4px 6px; border-radius: 6px; background: rgba(56,189,248,0.12); color: var(--blue); }}
     .cta {{
       margin-top: auto;
       display: block;
@@ -221,7 +273,6 @@ def generate_html_report(
       border-radius: 8px;
       font-size: 0.85rem;
     }}
-    /* Botones flotantes para ir al Inicio y al Final de la lista */
     .jump-nav {{
       position: fixed;
       right: 18px;
@@ -242,22 +293,23 @@ def generate_html_report(
       cursor: pointer;
       box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
     }}
-    .jump-btn:hover {{
-      background: var(--blue);
-      color: #0f172a;
-    }}
   </style>
 </head>
 <body>
   <header id="topAnchor">
     <div>
       <h1>🔥 Cazador Comercial de Ofertas Perú (<span id="titleDisc">&ge;{min_discount}%</span> OFF)</h1>
-      <div class="meta">Actualizado cada hora: {html.escape(updated_at)} • <span id="countLabel">{len(deals)}</span> ofertas en 2 columnas • 🛡️ {rejected_fake} falsos descuentos 3P bloqueados</div>
+      <div class="meta">Actualizado cada hora: {html.escape(updated_at)} • <span id="countLabel">{len(deals)}</span> ofertas (dorado = 💰 alta reventa) • 🛡️ {rejected_fake} falsos bloq.</div>
     </div>
     <a class="cta" style="margin-top:0; background:#22c55e; padding:10px 16px;" href="./cazador-ofertas-pe.apk" download>📲 Descargar APK Android</a>
   </header>
 
-  <div class="controls">
+  <div class="tabs">
+    <button id="tabFeed" class="tab-btn active">🔥 Liquidaciones</button>
+    <button id="tabFavs" class="tab-btn">❤️ Favoritos (<span id="favCount">0</span>)</button>
+  </div>
+
+  <div id="feedControls" class="controls">
     <button class="filter-btn store-btn active" data-store="ALL">Todas</button>
     {store_buttons}
     <button id="only1pBtn" class="filter-btn only1p-btn">✅ Solo 1P Oficial</button>
@@ -275,50 +327,113 @@ def generate_html_report(
   <div id="bottomAnchor"></div>
 
   <div class="jump-nav">
-    <button class="jump-btn" onclick="window.scrollTo({{top: 0, behavior: 'smooth'}})" title="Ir al inicio de la lista">⬆️ Inicio</button>
-    <button class="jump-btn" onclick="document.getElementById('bottomAnchor').scrollIntoView({{behavior: 'smooth'}})" title="Ir al final de la lista">⬇️ Final</button>
+    <button class="jump-btn" onclick="window.scrollTo({{top: 0, behavior: 'smooth'}})">⬆️ Inicio</button>
+    <button class="jump-btn" onclick="document.getElementById('bottomAnchor').scrollIntoView({{behavior: 'smooth'}})">⬇️ Final</button>
   </div>
 
   <script>
     const DEALS = {deals_json_embedded};
+    const LIVE_MAP = Object.fromEntries(DEALS.map(d => [d.id, d]));
+    let favs = JSON.parse(localStorage.getItem("cazador_favs_v1") || "{{}}");
+    let currentTab = "FEED";
     let activeStore = "ALL";
     let only1P = false;
     let minDisc = {min_discount};
     let query = "";
 
+    function saveFavs() {{
+      localStorage.setItem("cazador_favs_v1", JSON.stringify(favs));
+      document.getElementById("favCount").textContent = Object.keys(favs).length;
+    }}
+
+    window.toggleFav = function(id) {{
+      if (favs[id]) {{
+        delete favs[id];
+      }} else {{
+        const src = LIVE_MAP[id];
+        if (src) {{
+          favs[id] = {{ ...src, saved_at: new Date().toLocaleString("es-PE") }};
+        }}
+      }}
+      saveFavs();
+      render();
+    }};
+
     function render() {{
       const grid = document.getElementById("grid");
-      const filtered = DEALS.filter(d => {{
-        const matchDisc = d.discount_pct >= minDisc;
-        const matchStore = activeStore === "ALL" || d.store === activeStore;
-        const match1P = !only1P || d.is_verified_seller;
-        const q = query.toLowerCase();
-        const matchQuery = !q || d.title.toLowerCase().includes(q) || d.brand.toLowerCase().includes(q) || d.category.toLowerCase().includes(q);
-        return matchDisc && matchStore && match1P && matchQuery;
-      }});
-      document.getElementById("countLabel").textContent = filtered.length;
-      document.getElementById("titleDisc").innerHTML = `&ge;${{minDisc}}%`;
-      grid.innerHTML = filtered.map(d => `
-        <article class="card">
-          <div class="img-wrap">
-            <span class="badge-disc">-${{d.discount_pct}}%</span>
-            <span class="badge-store">${{d.store}}</span>
-            ${{d.is_verified_seller ? '<span class="badge-1p">✅ 1P Oficial</span>' : ''}}
-            <img src="${{d.image_url}}" alt="${{d.title}}" loading="lazy" />
-          </div>
-          <div class="body">
-            <div class="brand">${{d.brand || d.category}}</div>
-            <div class="title">${{d.title}}</div>
-            <div class="prices">
-              <span class="price-now">S/ ${{d.price.toFixed(2)}}</span>
-              <span class="price-old">S/ ${{d.original_price.toFixed(2)}}</span>
+      document.getElementById("favCount").textContent = Object.keys(favs).length;
+      document.getElementById("feedControls").style.display = currentTab === "FEED" ? "flex" : "none";
+
+      let list = [];
+      if (currentTab === "FEED") {{
+        list = DEALS.filter(d => {{
+          const matchDisc = d.discount_pct >= minDisc;
+          const matchStore = activeStore === "ALL" || d.store === activeStore;
+          const match1P = !only1P || d.is_verified_seller;
+          const q = query.toLowerCase();
+          const matchQuery = !q || d.title.toLowerCase().includes(q) || d.brand.toLowerCase().includes(q) || d.category.toLowerCase().includes(q);
+          return matchDisc && matchStore && match1P && matchQuery;
+        }});
+        document.getElementById("countLabel").textContent = list.length;
+        document.getElementById("titleDisc").innerHTML = `&ge;${{minDisc}}%`;
+      }} else {{
+        list = Object.values(favs).reverse();
+      }}
+
+      grid.innerHTML = list.map(d => {{
+        const isFav = Boolean(favs[d.id]);
+        const hiClass = d.is_high_resale ? "high-resale" : "";
+        let compareHtml = "";
+        if (currentTab === "FAVS") {{
+          const live = LIVE_MAP[d.id];
+          let diffTxt = "📌 Oferta archivada (enlace guardado activo)";
+          if (live) {{
+            if (live.price < d.price - 0.1) diffTxt = `📉 ¡Bajó más! Hoy: S/ ${{live.price.toFixed(2)}}`;
+            else if (live.price > d.price + 0.1) diffTxt = `📈 Subió hoy a S/ ${{live.price.toFixed(2)}} (guardaste mejor precio)`;
+            else diffTxt = `⚖️ Mantiene el precio guardado (S/ ${{live.price.toFixed(2)}})`;
+          }}
+          compareHtml = `<div class="compare-note">Guardado: ${{d.saved_at}}<br/>${{diffTxt}}</div>`;
+        }}
+        return `
+          <article class="card ${{hiClass}}" oncontextmenu="event.preventDefault(); toggleFav('${{d.id}}');">
+            <div class="img-wrap">
+              <span class="badge-disc">-${{d.discount_pct}}%</span>
+              <span class="badge-store">${{d.store}}</span>
+              ${{d.is_verified_seller ? '<span class="badge-1p">✅ 1P</span>' : ''}}
+              <button class="fav-btn" onclick="toggleFav('${{d.id}}')" title="Guardar/Quitar Favorito">${{isFav ? '❤️' : '🤍'}}</button>
+              <img src="${{d.image_url}}" alt="${{d.title}}" loading="lazy" />
             </div>
-            <div class="details">${{d.details}}</div>
-            <a class="cta" href="${{d.product_url}}" target="_blank" rel="noopener noreferrer">Ver oferta ↗</a>
-          </div>
-        </article>
-      `).join("");
+            <div class="body">
+              <div class="brand-row">
+                <span class="brand">${{d.brand || d.category}}</span>
+                ${{d.is_high_resale ? '<span class="resale-tag">💰 REVENTA</span>' : ''}}
+              </div>
+              <div class="title">${{d.title}}</div>
+              <div class="prices">
+                <span class="price-now">S/ ${{d.price.toFixed(2)}}</span>
+                <span class="price-old">S/ ${{d.original_price.toFixed(2)}}</span>
+              </div>
+              ${{compareHtml}}
+              <div class="details">${{d.details}}</div>
+              <a class="cta" href="${{d.product_url}}" target="_blank" rel="noopener noreferrer">Ver oferta guardada ↗</a>
+            </div>
+          </article>
+        `;
+      }}).join("");
     }}
+
+    document.getElementById("tabFeed").addEventListener("click", () => {{
+      currentTab = "FEED";
+      document.getElementById("tabFeed").classList.add("active");
+      document.getElementById("tabFavs").classList.remove("active");
+      render();
+    }});
+    document.getElementById("tabFavs").addEventListener("click", () => {{
+      currentTab = "FAVS";
+      document.getElementById("tabFavs").classList.add("active");
+      document.getElementById("tabFeed").classList.remove("active");
+      render();
+    }});
 
     document.querySelectorAll(".store-btn").forEach(btn => {{
       btn.addEventListener("click", () => {{

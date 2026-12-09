@@ -16,7 +16,10 @@ data class Deal(
     val productUrl: String,
     val category: String,
     val details: String,
-    val scrapedAt: String
+    val scrapedAt: String,
+    val resaleScore: Int = 0,
+    val isHighResale: Boolean = false,
+    val savedAt: String = ""
 )
 
 data class DealsFeed(

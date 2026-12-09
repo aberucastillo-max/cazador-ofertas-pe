@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             CazadorTheme {
                 var feed by remember { mutableStateOf<DealsFeed?>(repo.getCachedFeed()) }
+                var favorites by remember { mutableStateOf<List<Deal>>(repo.getFavorites()) }
                 var isLoading by remember { mutableStateOf(false) }
                 var errorMsg by remember { mutableStateOf<String?>(null) }
                 var feedUrl by remember { mutableStateOf(repo.feedUrl) }
@@ -56,7 +57,6 @@ class MainActivity : ComponentActivity() {
                 var syncMinutes by remember { mutableStateOf(repo.syncIntervalMinutes) }
                 var gridColumns by remember { mutableStateOf(repo.gridColumns) }
 
-                // Estados de búsqueda independiente multi-tienda en vivo
                 var liveResults by remember { mutableStateOf<List<Deal>>(emptyList()) }
                 var isLiveSearchingFast by remember { mutableStateOf(false) }
                 var isLiveSearchingFalabella by remember { mutableStateOf(false) }
@@ -87,17 +87,14 @@ class MainActivity : ComponentActivity() {
                     isLiveSearchingFalabella = true
 
                     liveSearchJob = lifecycleScope.launch {
-                        // 1. Lanza Saga Falabella (WebView) en paralelo
                         val falabellaDeferred = launch {
                             val faDeals = liveSearch.searchFalabellaLive(trimmed)
                             if (faDeals.isNotEmpty()) {
-                                val merged = (liveResults + faDeals).distinctBy { it.id }
-                                liveResults = merged
+                                liveResults = (liveResults + faDeals).distinctBy { it.id }
                             }
                             isLiveSearchingFalabella = false
                         }
 
-                        // 2. Consulta inmediata en paralelo a Promart, Oechsle, PlazaVea, Coolbox y Carsa (~1s)
                         val fastDeals = liveSearch.searchFastStores(trimmed)
                         liveResults = (liveResults + fastDeals).distinctBy { it.id }
                         isLiveSearchingFast = false
@@ -118,10 +115,16 @@ class MainActivity : ComponentActivity() {
                     currentMinDiscount = minDiscount,
                     currentSyncMinutes = syncMinutes,
                     currentGridColumns = gridColumns,
+                    favorites = favorites,
                     liveResults = liveResults,
                     isLiveSearchingFast = isLiveSearchingFast,
                     isLiveSearchingFalabella = isLiveSearchingFalabella,
                     lastLiveQuery = lastLiveQuery,
+                    onToggleFavorite = { deal ->
+                        val (added, updatedList) = repo.toggleFavorite(deal)
+                        favorites = updatedList
+                        added
+                    },
                     onRunLiveSearch = { q -> runLiveMultiStoreSearch(q) },
                     onChangeGridColumns = { newCols ->
                         repo.gridColumns = newCols
