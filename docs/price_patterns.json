@@ -3,14 +3,14 @@
     "Lun": 81,
     "Mar": 1001,
     "Mie": 157,
-    "Jue": 89,
+    "Jue": 157,
     "Vie": 123,
     "Sab": 244,
     "Dom": 113
   },
   "by_hour_pet": {
     "00": 78,
-    "01": 10,
+    "01": 78,
     "02": 0,
     "03": 0,
     "04": 0,
@@ -59,22 +59,26 @@
     "PlazaVea": {
       "by_weekday": {
         "Mar": 4,
-        "Mie": 1
+        "Mie": 1,
+        "Jue": 6
       },
       "by_hour_pet": {
         "19": 4,
-        "10": 1
+        "10": 1,
+        "01": 6
       }
     },
     "Carsa": {
       "by_weekday": {
         "Mar": 99,
-        "Mie": 1
+        "Mie": 1,
+        "Jue": 1
       },
       "by_hour_pet": {
         "19": 98,
         "23": 1,
-        "10": 1
+        "10": 1,
+        "01": 1
       }
     },
     "Shopstar": {
@@ -99,11 +103,13 @@
     },
     "Topitop": {
       "by_weekday": {
-        "Mar": 103
+        "Mar": 103,
+        "Jue": 6
       },
       "by_hour_pet": {
         "19": 99,
-        "23": 4
+        "23": 4,
+        "01": 6
       }
     },
     "Aruma": {
@@ -117,34 +123,38 @@
     "Casaideas": {
       "by_weekday": {
         "Mar": 102,
-        "Mie": 8
+        "Mie": 8,
+        "Jue": 43
       },
       "by_hour_pet": {
         "19": 99,
         "23": 3,
-        "01": 4,
+        "01": 47,
         "10": 2,
         "12": 2
       }
     },
     "Hiraoka": {
       "by_weekday": {
-        "Mar": 29
+        "Mar": 29,
+        "Jue": 1
       },
       "by_hour_pet": {
         "19": 28,
-        "23": 1
+        "23": 1,
+        "01": 1
       }
     },
     "Saga Falabella": {
       "by_weekday": {
         "Mar": 10,
-        "Mie": 44
+        "Mie": 44,
+        "Jue": 8
       },
       "by_hour_pet": {
         "19": 7,
         "23": 3,
-        "01": 5,
+        "01": 13,
         "10": 5,
         "12": 34
       }
@@ -152,12 +162,14 @@
     "Sodimac": {
       "by_weekday": {
         "Mar": 12,
-        "Mie": 12
+        "Mie": 12,
+        "Jue": 3
       },
       "by_hour_pet": {
         "19": 11,
         "23": 1,
-        "12": 12
+        "12": 12,
+        "01": 3
       }
     },
     "Tottus": {
@@ -179,6 +191,6 @@
       }
     }
   },
-  "last_updated": "2026-12-09 12:52 PET",
+  "last_updated": "2026-12-10 01:19 PET",
   "note": "Linea base empirica extraida de PriceValidUntil/ERP + acumulador automatico por hora"
 }
